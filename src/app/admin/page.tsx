@@ -1,5 +1,6 @@
 'use client';
 
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
   ArrowDown,
@@ -48,6 +49,8 @@ import {
 } from '@/lib/types';
 
 type AdminTab = 'applications' | 'fields' | 'qr' | 'settings' | 'audit';
+
+const SIDEBAR_EASE = [0.22, 1, 0.36, 1] as const;
 
 function formatDate(iso?: string | null): string {
   if (!iso) return '—';
@@ -505,19 +508,26 @@ export default function AdminDashboardPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-[14px] transition-colors duration-150 ${
+                  className={`relative flex h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-[14px] transition-colors duration-150 ${
                     isActive
-                      ? 'bg-[var(--bg-raised)] font-medium text-[var(--text-primary)]'
+                      ? 'font-medium text-[var(--text-primary)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]'
                   }`}
                 >
+                  {isActive && (
+                    <motion.span
+                      layoutId="desktop-sidebar-active"
+                      transition={{ duration: 0.22, ease: SIDEBAR_EASE }}
+                      className="absolute inset-0 rounded-[8px] bg-[var(--bg-raised)]"
+                    />
+                  )}
                   <Icon
-                    className={`h-4 w-4 shrink-0 ${
+                    className={`relative z-10 h-4 w-4 shrink-0 transition-colors duration-150 ${
                       isActive ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
                     }`}
                     strokeWidth={1.5}
                   />
-                  <span>{item.label}</span>
+                  <span className="relative z-10">{item.label}</span>
                 </button>
               );
             })}
@@ -609,58 +619,114 @@ export default function AdminDashboardPage() {
           </div>
         </header>
 
-        {/* Mobile Nav Drawer */}
-        {mobileNavOpen && (
-          <div className="space-y-4 border-b border-[var(--border-hairline)] bg-[var(--bg-card)] px-4 py-4 sm:px-6 lg:hidden">
-            <div className="flex flex-wrap gap-2">
-              {visibleNavItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setMobileNavOpen(false);
-                  }}
-                  className={`rounded-[8px] px-3 py-1.5 text-[13px] ${
-                    activeTab === item.id
-                      ? 'bg-[var(--accent)] text-[var(--bg-card)]'
-                      : 'bg-[var(--bg-raised)] text-[var(--text-secondary)]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-3">
-              <div className="flex flex-wrap items-center gap-4 text-[13px] text-[var(--text-secondary)]">
-                <Link
-                  href="/"
-                  onClick={() => setMobileNavOpen(false)}
-                  className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
-                  Registration form
-                </Link>
-                <Link
-                  href="/scanner"
-                  onClick={() => setMobileNavOpen(false)}
-                  className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
-                  QR scanner
-                </Link>
-              </div>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] px-3 py-1.5 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        {/* Mobile Slide-Over Sidebar */}
+        <AnimatePresence>
+          {mobileNavOpen && (
+            <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Dashboard navigation">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.22, ease: SIDEBAR_EASE }}
+                onClick={() => setMobileNavOpen(false)}
+                className="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
+              />
+              <motion.aside
+                initial={{ x: '-100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '-100%' }}
+                transition={{ duration: 0.28, ease: SIDEBAR_EASE }}
+                className="relative z-10 flex h-full w-[272px] max-w-[82vw] flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-2xl"
               >
-                <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
-                Sign out
-              </button>
+                <div className="flex h-16 items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4">
+                  <BrandMark eventName={config?.eventName || 'Nexcore Institute'} />
+                  <button
+                    type="button"
+                    onClick={() => setMobileNavOpen(false)}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    aria-label="Close navigation sidebar"
+                  >
+                    <X className="h-4 w-4" strokeWidth={1.5} />
+                  </button>
+                </div>
+
+                <nav className="flex-1 overflow-y-auto px-3 py-5" aria-label="Mobile dashboard sections">
+                  <p className="px-3 pb-2 text-[12px] text-[var(--text-muted)]">
+                    Workspace
+                  </p>
+                  <div className="space-y-1">
+                    {visibleNavItems.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = activeTab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveTab(item.id);
+                            setMobileNavOpen(false);
+                          }}
+                          className={`flex h-10 w-full items-center gap-2.5 rounded-[8px] px-3 text-[14px] transition-colors duration-150 ${
+                            isActive
+                              ? 'bg-[var(--bg-raised)] font-medium text-[var(--text-primary)]'
+                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${
+                              isActive ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                            }`}
+                            strokeWidth={1.5}
+                          />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-6 border-t border-[var(--border-hairline)] pt-5">
+                    <p className="px-3 pb-2 text-[12px] text-[var(--text-muted)]">
+                      Public links
+                    </p>
+                    <Link
+                      href="/"
+                      onClick={() => setMobileNavOpen(false)}
+                      className="flex h-10 items-center gap-2.5 rounded-[8px] px-3 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+                    >
+                      <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
+                      Registration form
+                    </Link>
+                    <Link
+                      href="/scanner"
+                      onClick={() => setMobileNavOpen(false)}
+                      className="flex h-10 items-center gap-2.5 rounded-[8px] px-3 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+                    >
+                      <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
+                      QR scanner
+                    </Link>
+                  </div>
+                </nav>
+
+                <div className="border-t border-[var(--border-hairline)] p-4">
+                  <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                    {admin.name}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[12px] text-[var(--text-muted)]">
+                    {admin.role === 'super_admin' ? 'Super admin' : 'Reviewer'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    Sign out
+                  </button>
+                </div>
+              </motion.aside>
             </div>
-          </div>
-        )}
+          )}
+        </AnimatePresence>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-5 p-4 sm:space-y-6 sm:p-6">
           {feedbackBanner && (
@@ -1763,14 +1829,29 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Application Detail Slide-over Drawer */}
-      {selectedApp && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/35"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Application details"
-        >
-          <div className="flex h-full w-full max-w-lg flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-2xl">
+      <AnimatePresence>
+        {selectedApp && (
+          <div
+            className="fixed inset-0 z-50 flex justify-end"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Application details"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22, ease: SIDEBAR_EASE }}
+              onClick={() => setSelectedApp(null)}
+              className="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
+            />
+            <motion.div
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ duration: 0.28, ease: SIDEBAR_EASE }}
+              className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-2xl"
+            >
             <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5 sm:px-6 sm:py-4">
               <div className="min-w-0">
                 <p className="font-mono text-[12px] text-[var(--text-muted)]">
@@ -1909,9 +1990,10 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
             </div>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   );
 }
