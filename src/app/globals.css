@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+:root {
+  --bg-page: #f4f7fb;
+  --bg-card: #ffffff;
+  --bg-raised: #e8eef7;
+  --border-hairline: rgba(15, 39, 86, 0.1);
+  --border-strong: rgba(15, 39, 86, 0.22);
+  --text-primary: #0f1f3d;
+  --text-secondary: #3b4f72;
+  --text-muted: #64748b;
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-soft: rgba(29, 78, 216, 0.08);
+  --positive: #15803d;
+  --positive-soft: rgba(21, 128, 61, 0.09);
+  --negative: #dc2626;
+  --negative-soft: rgba(220, 38, 38, 0.09);
+  --warning: #b45309;
+  --warning-soft: rgba(180, 83, 9, 0.09);
+}
+
+@theme inline {
+  --font-sans: var(--font-instrument-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: var(--font-newsreader), Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus ring inside warm palette */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
