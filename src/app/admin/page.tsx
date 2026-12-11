@@ -20,9 +20,7 @@ import {
   Settings,
   Shield,
   Trash2,
-  Users,
   X,
-  XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -37,15 +35,13 @@ import {
 import {
   AdminUser,
   ApplicationRecord,
-  ApplicationStatus,
   AuditLogEntry,
   DashboardStats,
   PublicEventConfig,
-  ReferralStatItem,
   YEAR_OF_STUDY_OPTIONS,
 } from '@/lib/types';
 
-type AdminTab = 'applications' | 'qr' | 'referrals' | 'settings' | 'audit';
+type AdminTab = 'applications' | 'qr' | 'settings' | 'audit';
 
 function formatDate(iso?: string | null): string {
   if (!iso) return '—';
@@ -81,31 +77,6 @@ function toDatetimeLocalValue(iso?: string): string {
   )}:${pad(d.getMinutes())}`;
 }
 
-function StatusBadge({ status }: { status: ApplicationStatus }) {
-  const styles =
-    status === 'Approved'
-      ? 'bg-[var(--positive-soft)] text-[var(--positive)]'
-      : status === 'Rejected'
-        ? 'bg-[var(--negative-soft)] text-[var(--negative)]'
-        : 'bg-[var(--warning-soft)] text-[var(--warning)]';
-
-  const dot =
-    status === 'Approved'
-      ? 'bg-[var(--positive)]'
-      : status === 'Rejected'
-        ? 'bg-[var(--negative)]'
-        : 'bg-[var(--warning)]';
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[12px] font-medium ${styles}`}
-    >
-      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
-      {status}
-    </span>
-  );
-}
-
 export default function AdminDashboardPage() {
   const router = useRouter();
 
@@ -125,7 +96,6 @@ export default function AdminDashboardPage() {
 
   // Table Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
   const [yearFilter, setYearFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [sortBy, setSortBy] = useState('createdAt');
@@ -134,9 +104,6 @@ export default function AdminDashboardPage() {
 
   // Selected application drawer
   const [selectedApp, setSelectedApp] = useState<ApplicationRecord | null>(null);
-  const [selectedReferralCount, setSelectedReferralCount] = useState(0);
-  const [reviewNote, setReviewNote] = useState('');
-  const [actionBusy, setActionBusy] = useState(false);
   const [feedbackBanner, setFeedbackBanner] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -152,11 +119,6 @@ export default function AdminDashboardPage() {
   } | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-
-  // Referrals tab
-  const [referrals, setReferrals] = useState<ReferralStatItem[]>([]);
-  const [referralsLoading, setReferralsLoading] = useState(false);
-  const [copiedReferralCode, setCopiedReferralCode] = useState<string | null>(null);
 
   // Settings tab
   const [config, setConfig] = useState<PublicEventConfig | null>(null);
@@ -194,7 +156,6 @@ export default function AdminDashboardPage() {
           sortOrder,
         });
         if (searchQuery.trim()) params.set('q', searchQuery.trim());
-        if (statusFilter) params.set('status', statusFilter);
         if (yearFilter) params.set('yearOfStudy', yearFilter);
         if (sourceFilter) params.set('source', sourceFilter);
 
@@ -224,7 +185,6 @@ export default function AdminDashboardPage() {
       sortBy,
       sortOrder,
       sourceFilter,
-      statusFilter,
       yearFilter,
     ]
   );
@@ -248,16 +208,6 @@ export default function AdminDashboardPage() {
     },
     []
   );
-
-  const fetchReferrals = useCallback(async () => {
-    setReferralsLoading(true);
-    try {
-      const data = await apiRequest<ReferralStatItem[]>('/admin/referrals', {}, true);
-      setReferrals(data);
-    } finally {
-      setReferralsLoading(false);
-    }
-  }, []);
 
   const fetchConfig = useCallback(async () => {
     const data = await apiRequest<PublicEventConfig>('/admin/config', {}, true);
@@ -301,7 +251,6 @@ export default function AdminDashboardPage() {
   }, [
     admin,
     searchQuery,
-    statusFilter,
     yearFilter,
     sourceFilter,
     sortBy,
@@ -313,8 +262,6 @@ export default function AdminDashboardPage() {
     if (!admin) return;
     if (activeTab === 'qr') {
       fetchQrPreview(qrCampaign, qrMedium);
-    } else if (activeTab === 'referrals') {
-      fetchReferrals();
     } else if (activeTab === 'audit' && admin.role === 'super_admin') {
       fetchAuditLogs();
     }
@@ -323,66 +270,25 @@ export default function AdminDashboardPage() {
     admin,
     fetchAuditLogs,
     fetchQrPreview,
-    fetchReferrals,
     qrCampaign,
     qrMedium,
   ]);
 
   async function openApplicationDrawer(app: ApplicationRecord) {
     setSelectedApp(app);
-    setReviewNote(app.reviewNote || '');
     try {
       const detail = await apiRequest<{
         application: ApplicationRecord;
-        verifiedReferralCount: number;
       }>(`/admin/applications/${app._id}`, {}, true);
       setSelectedApp(detail.application);
-      setSelectedReferralCount(detail.verifiedReferralCount);
     } catch {
       // keep summary row
-    }
-  }
-
-  async function handleDecision(decision: 'approve' | 'reject') {
-    if (!selectedApp) return;
-    setActionBusy(true);
-    setFeedbackBanner(null);
-
-    try {
-      const res = await apiRequest<{
-        application: ApplicationRecord;
-        approvalEmailSent?: boolean;
-      }>(
-        `/admin/applications/${selectedApp._id}/${decision}`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ reviewNote: reviewNote.trim() || undefined }),
-        },
-        true
-      );
-      setSelectedApp(res.application);
-      setFeedbackBanner({
-        type: 'success',
-        message:
-          decision === 'approve'
-            ? `Approved ${res.application.fullName} · Assigned ${res.application.ambassadorId}`
-            : `Updated ${res.application.fullName} to Rejected`,
-      });
-      await Promise.all([fetchStats(), fetchApplications(pagination.page)]);
-    } catch (err) {
-      setFeedbackBanner({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Action failed',
-      });
-    } finally {
-      setActionBusy(false);
     }
   }
 
   async function handleExport(format: 'csv' | 'xlsx') {
     const params = new URLSearchParams({ format });
     if (searchQuery.trim()) params.set('q', searchQuery.trim());
-    if (statusFilter) params.set('status', statusFilter);
     if (yearFilter) params.set('yearOfStudy', yearFilter);
     if (sourceFilter) params.set('source', sourceFilter);
 
@@ -500,9 +406,8 @@ export default function AdminDashboardPage() {
     icon: typeof ClipboardList;
     superAdminOnly?: boolean;
   }> = [
-    { id: 'applications', label: 'Applications', icon: ClipboardList },
+    { id: 'applications', label: 'Registrations', icon: ClipboardList },
     { id: 'qr', label: 'QR studio', icon: QrCode },
-    { id: 'referrals', label: 'Referrals', icon: Users },
     { id: 'settings', label: 'Program settings', icon: Settings },
     { id: 'audit', label: 'Audit logs', icon: Shield, superAdminOnly: true },
   ];
@@ -717,27 +622,15 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
-          {/* 6 Summary Metric Cards */}
+          {/* 4 Summary Metric Cards */}
           <section
             aria-label="Program metrics"
-            className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-6"
+            className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
           >
             {[
               {
-                label: 'Total applications',
+                label: 'Total registrations',
                 value: stats?.totalApplications ?? 0,
-              },
-              {
-                label: 'Pending review',
-                value: stats?.pendingApplications ?? 0,
-              },
-              {
-                label: 'Approved ambassadors',
-                value: stats?.approvedApplications ?? 0,
-              },
-              {
-                label: 'Rejected',
-                value: stats?.rejectedApplications ?? 0,
               },
               {
                 label: 'Participating colleges',
@@ -747,6 +640,10 @@ export default function AdminDashboardPage() {
                 label: 'QR registrations',
                 value: stats?.qrRegistrations ?? 0,
                 accent: true,
+              },
+              {
+                label: 'Direct registrations',
+                value: stats?.directRegistrations ?? 0,
               },
             ].map((metric) => (
               <div
@@ -787,18 +684,6 @@ export default function AdminDashboardPage() {
                   </div>
 
                   <div className="grid grid-cols-1 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-                    <select
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      aria-label="Filter by status"
-                      className="h-9 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-[13px] text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none sm:w-auto"
-                    >
-                      <option value="">All statuses</option>
-                      <option value="Pending Review">Pending Review</option>
-                      <option value="Approved">Approved</option>
-                      <option value="Rejected">Rejected</option>
-                    </select>
-
                     <select
                       value={yearFilter}
                       onChange={(e) => setYearFilter(e.target.value)}
@@ -879,7 +764,9 @@ export default function AdminDashboardPage() {
                         <span className="font-mono text-[12px] text-[var(--text-secondary)]">
                           {item.applicationId}
                         </span>
-                        <StatusBadge status={item.status} />
+                        <span className="font-mono text-[12px] text-[var(--text-muted)] tabular-nums">
+                          {formatDate(item.createdAt)}
+                        </span>
                       </div>
                       <div>
                         <p className="text-[15px] font-medium text-[var(--text-primary)]">
@@ -940,16 +827,6 @@ export default function AdminDashboardPage() {
                       <th className="px-4 py-3 font-medium">
                         <button
                           type="button"
-                          onClick={() => toggleSort('status')}
-                          className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
-                        >
-                          Status
-                          <ArrowDownUp className="h-3 w-3" strokeWidth={1.5} />
-                        </button>
-                      </th>
-                      <th className="px-4 py-3 font-medium">
-                        <button
-                          type="button"
                           onClick={() => toggleSort('createdAt')}
                           className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
                         >
@@ -963,17 +840,17 @@ export default function AdminDashboardPage() {
                   <tbody className="divide-y divide-[var(--border-hairline)]">
                     {tableLoading ? (
                       <tr>
-                        <td colSpan={7} className="px-4 py-12 text-center text-[var(--text-muted)]">
-                          Loading applications...
+                        <td colSpan={6} className="px-4 py-12 text-center text-[var(--text-muted)]">
+                          Loading registrations...
                         </td>
                       </tr>
                     ) : applications.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-4 py-12 text-center">
+                        <td colSpan={6} className="px-4 py-12 text-center">
                           <div className="mx-auto flex max-w-xs flex-col items-center">
                             <Inbox className="h-6 w-6 text-[var(--text-muted)]" strokeWidth={1.5} />
                             <p className="mt-2 text-[14px] font-medium text-[var(--text-primary)]">
-                              No matching applications
+                              No matching registrations
                             </p>
                             <p className="mt-1 text-[13px] text-[var(--text-muted)]">
                               Adjust search filters or share the registration QR code to collect submissions.
@@ -1011,9 +888,6 @@ export default function AdminDashboardPage() {
                               : item.referredByCode
                                 ? `ref (${item.referredByCode})`
                                 : 'direct'}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3">
-                            <StatusBadge status={item.status} />
                           </td>
                           <td className="whitespace-nowrap px-4 py-3 font-mono text-[12px] text-[var(--text-muted)] tabular-nums">
                             {formatDate(item.createdAt)}
@@ -1194,171 +1068,7 @@ export default function AdminDashboardPage() {
             </section>
           )}
 
-          {/* TAB 3: REFERRALS */}
-          {activeTab === 'referrals' && (
-            <section className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card)]">
-              <div className="border-b border-[var(--border-hairline)] p-4 sm:p-5">
-                <h2 className="text-[17px] font-medium text-[var(--text-primary)] sm:text-[18px]">
-                  Verified ambassador referral statistics
-                </h2>
-                <p className="mt-1 text-[13px] text-[var(--text-secondary)] sm:text-[14px]">
-                  Counts reflect deduplicated registrations attributed to approved Campus Ambassadors. Self-referrals and duplicate contact entries are excluded automatically.
-                </p>
-              </div>
-
-              {/* Mobile Referrals Cards */}
-              <div className="divide-y divide-[var(--border-hairline)] md:hidden">
-                {referralsLoading ? (
-                  <div className="px-4 py-10 text-center text-[14px] text-[var(--text-muted)]">
-                    Loading referral statistics...
-                  </div>
-                ) : referrals.length === 0 ? (
-                  <div className="px-4 py-10 text-center text-[14px] text-[var(--text-muted)]">
-                    No approved ambassadors yet. Approve an application to generate Ambassador IDs and referral links.
-                  </div>
-                ) : (
-                  referrals.map((row) => (
-                    <div key={row._id} className="space-y-3 p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[13px] font-medium text-[var(--text-primary)]">
-                          {row.ambassadorId}
-                        </span>
-                        <span className="font-mono text-[13px] text-[var(--accent)]">
-                          {row.referralCode}
-                        </span>
-                      </div>
-                      <div>
-                        <p className="font-medium text-[var(--text-primary)]">{row.fullName}</p>
-                        <p className="break-all text-[12px] text-[var(--text-muted)]">{row.email}</p>
-                        <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{row.collegeName}</p>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] p-2.5 text-center">
-                        <div>
-                          <p className="text-[11px] text-[var(--text-muted)]">Total</p>
-                          <p className="font-mono text-[14px] font-medium tabular-nums">{row.totalReferrals}</p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] text-[var(--text-muted)]">Pending</p>
-                          <p className="font-mono text-[14px] text-[var(--text-secondary)] tabular-nums">{row.pendingReferrals}</p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] text-[var(--text-muted)]">Approved</p>
-                          <p className="font-mono text-[14px] text-[var(--positive)] tabular-nums">{row.approvedReferrals}</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await navigator.clipboard.writeText(row.referralLink);
-                          setCopiedReferralCode(row.referralCode);
-                          setTimeout(() => setCopiedReferralCode(null), 1800);
-                        }}
-                        className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                      >
-                        {copiedReferralCode === row.referralCode ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={1.5} />
-                            Copied link
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
-                            Copy referral link
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full border-collapse text-left text-[14px]">
-                  <thead>
-                    <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-page)]/60 text-[12px] text-[var(--text-muted)]">
-                      <th className="px-4 py-3 font-medium">Ambassador ID</th>
-                      <th className="px-4 py-3 font-medium">Ambassador</th>
-                      <th className="px-4 py-3 font-medium">College</th>
-                      <th className="px-4 py-3 font-medium">Referral code</th>
-                      <th className="px-4 py-3 text-right font-medium">Verified total</th>
-                      <th className="px-4 py-3 text-right font-medium">Pending</th>
-                      <th className="px-4 py-3 text-right font-medium">Approved</th>
-                      <th className="px-4 py-3 text-right font-medium">Link</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-hairline)]">
-                    {referralsLoading ? (
-                      <tr>
-                        <td colSpan={8} className="px-4 py-10 text-center text-[var(--text-muted)]">
-                          Loading referral statistics...
-                        </td>
-                      </tr>
-                    ) : referrals.length === 0 ? (
-                      <tr>
-                        <td colSpan={8} className="px-4 py-10 text-center text-[var(--text-muted)]">
-                          No approved ambassadors yet. Approve an application to generate Ambassador IDs and referral links.
-                        </td>
-                      </tr>
-                    ) : (
-                      referrals.map((row) => (
-                        <tr key={row._id} className="hover:bg-[var(--bg-raised)]/40">
-                          <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px] font-medium text-[var(--text-primary)]">
-                            {row.ambassadorId}
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="font-medium text-[var(--text-primary)]">
-                              {row.fullName}
-                            </div>
-                            <div className="text-[12px] text-[var(--text-muted)]">{row.email}</div>
-                          </td>
-                          <td className="px-4 py-3 text-[var(--text-secondary)]">
-                            {row.collegeName}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px] text-[var(--accent)]">
-                            {row.referralCode}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-[15px] font-medium tabular-nums">
-                            {row.totalReferrals}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-[13px] text-[var(--text-secondary)] tabular-nums">
-                            {row.pendingReferrals}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-[13px] text-[var(--positive)] tabular-nums">
-                            {row.approvedReferrals}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await navigator.clipboard.writeText(row.referralLink);
-                                setCopiedReferralCode(row.referralCode);
-                                setTimeout(() => setCopiedReferralCode(null), 1800);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                            >
-                              {copiedReferralCode === row.referralCode ? (
-                                <>
-                                  <Check className="h-3 w-3 text-[var(--positive)]" strokeWidth={1.5} />
-                                  Copied
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="h-3 w-3" strokeWidth={1.5} />
-                                  Copy link
-                                </>
-                              )}
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-
-          {/* TAB 4: SETTINGS */}
+          {/* TAB 3: SETTINGS */}
           {activeTab === 'settings' && config && (
             <section className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 sm:p-6">
               <div className="flex flex-col gap-4 border-b border-[var(--border-hairline)] pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -1765,10 +1475,10 @@ export default function AdminDashboardPage() {
             <div className="flex-1 space-y-5 overflow-y-auto p-4 text-[14px] sm:space-y-6 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-page)] p-4">
                 <div>
-                  <p className="text-[12px] text-[var(--text-muted)]">Current status</p>
-                  <div className="mt-1">
-                    <StatusBadge status={selectedApp.status} />
-                  </div>
+                  <p className="text-[12px] text-[var(--text-muted)]">Registration ID</p>
+                  <p className="mt-1 font-mono text-[13px] font-medium text-[var(--text-primary)]">
+                    {selectedApp.applicationId}
+                  </p>
                 </div>
                 <div className="sm:text-right">
                   <p className="text-[12px] text-[var(--text-muted)]">Submitted</p>
@@ -1777,41 +1487,6 @@ export default function AdminDashboardPage() {
                   </p>
                 </div>
               </div>
-
-              {selectedApp.status === 'Approved' && selectedApp.ambassadorId && (
-                <div className="space-y-2.5 rounded-[12px] border border-[var(--positive)]/25 bg-[var(--positive-soft)] p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[12px] font-medium text-[var(--positive)]">
-                      Active Campus Ambassador
-                    </span>
-                    <span className="font-mono text-[12px] text-[var(--positive)] tabular-nums">
-                      {selectedReferralCount} verified referrals
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-                    <div>
-                      <p className="text-[11px] text-[var(--text-muted)]">Ambassador ID</p>
-                      <p className="font-mono text-[14px] font-medium text-[var(--text-primary)]">
-                        {selectedApp.ambassadorId}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-[var(--text-muted)]">Referral code</p>
-                      <p className="font-mono text-[14px] font-medium text-[var(--text-primary)]">
-                        {selectedApp.referralCode}
-                      </p>
-                    </div>
-                  </div>
-                  {selectedApp.referralLink && (
-                    <div className="pt-1">
-                      <p className="text-[11px] text-[var(--text-muted)]">Shareable link</p>
-                      <p className="mt-0.5 break-all font-mono text-[12px] text-[var(--text-primary)]">
-                        {selectedApp.referralLink}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
 
               <div className="space-y-3">
                 <h3 className="text-[13px] font-medium text-[var(--text-muted)]">
@@ -1899,46 +1574,6 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
               </div>
-
-              {selectedApp.status !== 'Approved' && (
-                <div className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
-                  <label
-                    htmlFor="review-note"
-                    className="block text-[13px] font-medium text-[var(--text-secondary)]"
-                  >
-                    Reviewer note (internal)
-                  </label>
-                  <textarea
-                    id="review-note"
-                    rows={2}
-                    value={reviewNote}
-                    onChange={(e) => setReviewNote(e.target.value)}
-                    placeholder="Optional note recorded in review history"
-                    className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3 text-[13px]"
-                  />
-
-                  <div className="flex flex-col gap-3 sm:flex-row">
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => handleDecision('approve')}
-                      className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[8px] bg-[var(--positive)] px-4 text-[14px] font-medium text-white disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} />
-                      {actionBusy ? 'Processing...' : 'Approve & issue ID'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionBusy || selectedApp.status === 'Rejected'}
-                      onClick={() => handleDecision('reject')}
-                      className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[8px] border border-[var(--negative)]/40 bg-[var(--negative-soft)] px-4 text-[14px] font-medium text-[var(--negative)] disabled:opacity-40"
-                    >
-                      <XCircle className="h-4 w-4" strokeWidth={1.5} />
-                      Reject
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </div>

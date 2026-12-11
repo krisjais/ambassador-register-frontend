@@ -138,12 +138,6 @@ export function LandingPageClient() {
 
           <div className="hidden items-center gap-5 md:flex">
             <Link
-              href="/admin"
-              className="text-[14px] font-normal text-[var(--text-muted)] transition-colors duration-150 hover:text-[var(--text-primary)]"
-            >
-              Admin
-            </Link>
-            <Link
               href="/register"
               className="inline-flex h-9 items-center gap-2 rounded-[8px] bg-[var(--accent)] px-4 text-[14px] font-medium text-[var(--bg-card)] transition-colors duration-150 hover:bg-[var(--accent-hover)] active:scale-[0.98]"
             >
@@ -178,18 +172,11 @@ export function LandingPageClient() {
                   {item.label}
                 </a>
               ))}
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-3">
-                <Link
-                  href="/admin"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="text-[14px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                >
-                  Admin portal
-                </Link>
+              <div className="mt-2 border-t border-[var(--border-hairline)] pt-3">
                 <Link
                   href="/register"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="inline-flex h-9 items-center rounded-[8px] bg-[var(--accent)] px-4 text-[14px] font-medium text-[var(--bg-card)]"
+                  className="inline-flex h-9 w-full items-center justify-center rounded-[8px] bg-[var(--accent)] px-4 text-[14px] font-medium text-[var(--bg-card)]"
                 >
                   {config.canAcceptRegistrations ? 'Apply now' : 'Registration status'}
                 </Link>
@@ -316,19 +303,19 @@ export function LandingPageClient() {
                     </div>
                     <div>
                       <p className="text-[12px] text-[var(--text-muted)]">
-                        Initial review state
+                        Registration state
                       </p>
-                      <p className="mt-0.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--warning)]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--warning)]" />
-                        Pending Review
+                      <p className="mt-0.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--positive)]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--positive)]" />
+                        Recorded immediately
                       </p>
                     </div>
                     <div>
                       <p className="text-[12px] text-[var(--text-muted)]">
-                        On approval
+                        Admin visibility
                       </p>
                       <p className="mt-0.5 font-mono text-[13px] text-[var(--text-secondary)]">
-                        AMB-2026-XXXX · Referral link
+                        Synced to dashboard & exports
                       </p>
                     </div>
                   </div>
@@ -595,9 +582,6 @@ export function LandingPageClient() {
               <div className="flex flex-col gap-2 text-[14px] text-[var(--text-secondary)]">
                 <Link href="/register" className="hover:text-[var(--text-primary)]">
                   Registration form
-                </Link>
-                <Link href="/admin/login" className="hover:text-[var(--text-primary)]">
-                  Administrator sign in
                 </Link>
               </div>
             </div>

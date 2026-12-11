@@ -312,10 +312,10 @@ function RegisterFormContent() {
               </div>
 
               <div>
-                <p className="text-[12px] text-[var(--text-muted)]">Application status</p>
-                <p className="mt-1.5 inline-flex items-center gap-2 text-[15px] font-medium text-[var(--warning)]">
-                  <span className="h-2 w-2 rounded-full bg-[var(--warning)]" />
-                  {confirmation.status}
+                <p className="text-[12px] text-[var(--text-muted)]">Registration status</p>
+                <p className="mt-1.5 inline-flex items-center gap-2 text-[15px] font-medium text-[var(--positive)]">
+                  <span className="h-2 w-2 rounded-full bg-[var(--positive)]" />
+                  Registered
                 </p>
               </div>
             </div>
@@ -323,16 +323,7 @@ function RegisterFormContent() {
             <div className="mt-5 flex items-start gap-3 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-page)] p-4">
               <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" strokeWidth={1.5} />
               <p className="text-[14px] leading-[1.6] text-[var(--text-secondary)]">
-                Your application has been saved. Please keep your Application ID above for your records.
-              </p>
-            </div>
-
-            <div className="mt-5 rounded-[10px] border border-[var(--accent)]/25 bg-[var(--accent-soft)] p-4">
-              <p className="text-[14px] font-medium text-[var(--text-primary)]">
-                Important selection notice
-              </p>
-              <p className="mt-1 text-[14px] leading-[1.6] text-[var(--text-secondary)]">
-                Submitting this registration places your application in Pending Review and does not guarantee selection as a Campus Ambassador. Our organizing committee reviews applications and notifies approved ambassadors by email with their Ambassador ID and referral link.
+                Your registration has been recorded in the portal. Please keep your Application ID above for your records.
               </p>
             </div>
 

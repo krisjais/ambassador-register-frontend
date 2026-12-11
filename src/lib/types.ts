@@ -8,7 +8,7 @@ export const YEAR_OF_STUDY_OPTIONS = [
 ] as const;
 
 export type YearOfStudy = (typeof YEAR_OF_STUDY_OPTIONS)[number];
-export type ApplicationStatus = 'Pending Review' | 'Approved' | 'Rejected';
+export type ApplicationStatus = 'Registered' | 'Pending Review' | 'Approved' | 'Rejected';
 export type RegistrationSource = 'qr' | 'referral' | 'direct';
 export type AdminRole = 'super_admin' | 'reviewer';
 
@@ -64,12 +64,9 @@ export interface AdminUser {
 
 export interface DashboardStats {
   totalApplications: number;
-  pendingApplications: number;
-  approvedApplications: number;
-  rejectedApplications: number;
   participatingColleges: number;
   qrRegistrations: number;
-  referralRegistrations: number;
+  directRegistrations: number;
 }
 
 export interface ApplicationRecord {
@@ -86,39 +83,13 @@ export interface ApplicationRecord {
   approachedBy?: string;
   agreedToTerms: boolean;
   consentedToDataProcessing: boolean;
-  status: ApplicationStatus;
   source: RegistrationSource;
   utmSource?: string;
   utmMedium?: string;
   utmCampaign?: string;
   referredByCode?: string;
-  ambassadorId?: string;
-  referralCode?: string;
-  referralLink?: string;
-  approvedAt?: string | null;
-  rejectedAt?: string | null;
-  reviewNote?: string;
-  confirmationEmailSent: boolean;
-  approvalEmailSent: boolean;
-  lastEmailError?: string;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface ReferralStatItem {
-  _id: string;
-  applicationId: string;
-  fullName: string;
-  email: string;
-  collegeName: string;
-  city: string;
-  ambassadorId: string;
-  referralCode: string;
-  referralLink: string;
-  approvedAt: string;
-  totalReferrals: number;
-  approvedReferrals: number;
-  pendingReferrals: number;
 }
 
 export interface AuditLogEntry {
