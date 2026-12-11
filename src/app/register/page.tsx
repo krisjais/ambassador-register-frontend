@@ -323,9 +323,7 @@ function RegisterFormContent() {
             <div className="mt-5 flex items-start gap-3 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-page)] p-4">
               <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" strokeWidth={1.5} />
               <p className="text-[14px] leading-[1.6] text-[var(--text-secondary)]">
-                {confirmation.confirmationEmailSent
-                  ? 'A confirmation email with your Application ID has been sent to your registered email address.'
-                  : 'Your application is saved in our database. Email delivery is currently queued or unavailable on this server, so please save your Application ID above for your records.'}
+                Your application has been saved. Please keep your Application ID above for your records.
               </p>
             </div>
 

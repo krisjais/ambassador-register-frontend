@@ -1887,7 +1887,7 @@ export default function AdminDashboardPage() {
 
               <div className="space-y-2">
                 <h3 className="text-[13px] font-medium text-[var(--text-muted)]">
-                  Attribution & delivery
+                  Attribution
                 </h3>
                 <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-page)] p-4 text-[13px] text-[var(--text-secondary)]">
                   <div>
@@ -1897,18 +1897,6 @@ export default function AdminDashboardPage() {
                       ? ` · Referred by: ${selectedApp.referredByCode}`
                       : ''}
                   </div>
-                  <div className="mt-1">
-                    Confirmation email:{' '}
-                    {selectedApp.confirmationEmailSent ? 'Sent' : 'Not sent'}
-                    {selectedApp.status === 'Approved'
-                      ? ` · Approval email: ${selectedApp.approvalEmailSent ? 'Sent' : 'Not sent'}`
-                      : ''}
-                  </div>
-                  {selectedApp.lastEmailError && (
-                    <div className="mt-1 text-[12px] text-[var(--negative)]">
-                      Email error: {selectedApp.lastEmailError}
-                    </div>
-                  )}
                 </div>
               </div>
 
