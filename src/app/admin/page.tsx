@@ -29,7 +29,6 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { BrandMark } from '@/components/BrandMark';
 import {
   ApiError,
   apiRequest,
@@ -86,6 +85,81 @@ function toDatetimeLocalValue(iso?: string): string {
   )}:${pad(d.getMinutes())}`;
 }
 
+interface DeleteControlProps {
+  id: string;
+  confirming: boolean;
+  deleting: boolean;
+  variant?: 'icon' | 'full';
+  onRequestConfirm: () => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function DeleteRegistrationControl({
+  id,
+  confirming,
+  deleting,
+  variant = 'icon',
+  onRequestConfirm,
+  onCancel,
+  onConfirm,
+}: DeleteControlProps) {
+  if (confirming) {
+    return (
+      <div
+        className="inline-flex items-center gap-1.5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          disabled={deleting}
+          onClick={onConfirm}
+          aria-label={`Confirm delete registration ${id}`}
+          className="inline-flex h-7 items-center rounded-[6px] bg-[var(--negative)] px-2.5 text-[12px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+        >
+          {deleting ? 'Deleting...' : 'Delete'}
+        </button>
+        <button
+          type="button"
+          disabled={deleting}
+          onClick={onCancel}
+          className="inline-flex h-7 items-center rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50"
+        >
+          Cancel
+        </button>
+      </div>
+    );
+  }
+
+  if (variant === 'full') {
+    return (
+      <button
+        type="button"
+        onClick={onRequestConfirm}
+        className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-[var(--negative)]/30 bg-[var(--negative)]/5 px-3.5 text-[13px] font-medium text-[var(--negative)] transition-colors hover:bg-[var(--negative)]/10"
+      >
+        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+        Delete registration
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onRequestConfirm();
+      }}
+      aria-label={`Delete registration ${id}`}
+      title="Delete registration"
+      className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-page)] text-[var(--text-muted)] transition-colors hover:border-[var(--negative)]/40 hover:bg-[var(--negative)]/10 hover:text-[var(--negative)]"
+    >
+      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+    </button>
+  );
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter();
 
@@ -111,8 +185,10 @@ export default function AdminDashboardPage() {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [tableLoading, setTableLoading] = useState(false);
 
-  // Selected application drawer
+  // Selected application drawer & deletion
   const [selectedApp, setSelectedApp] = useState<ApplicationRecord | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -284,6 +360,7 @@ export default function AdminDashboardPage() {
   ]);
 
   async function openApplicationDrawer(app: ApplicationRecord) {
+    setConfirmDeleteId(null);
     setSelectedApp(app);
     try {
       const detail = await apiRequest<{
@@ -292,6 +369,45 @@ export default function AdminDashboardPage() {
       setSelectedApp(detail.application);
     } catch {
       // keep summary row
+    }
+  }
+
+  async function handleDeleteApplication(app: ApplicationRecord) {
+    setDeletingId(app._id);
+    setFeedbackBanner(null);
+    try {
+      await apiRequest<{ deletedId: string }>(
+        `/admin/applications/${app._id}`,
+        { method: 'DELETE' },
+        true
+      );
+      setConfirmDeleteId(null);
+      if (selectedApp?._id === app._id) {
+        setSelectedApp(null);
+      }
+
+      const nextPage =
+        applications.length === 1 && pagination.page > 1
+          ? pagination.page - 1
+          : pagination.page;
+      await Promise.all([fetchStats(), fetchApplications(nextPage)]);
+
+      setFeedbackBanner({
+        type: 'success',
+        message: `Deleted registration for ${app.fullName || app.applicationId}`,
+      });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+      setFeedbackBanner({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Failed to delete registration',
+      });
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -486,90 +602,150 @@ export default function AdminDashboardPage() {
   const visibleNavItems = navItems.filter(
     (item) => !item.superAdminOnly || admin.role === 'super_admin'
   );
+  const canDeleteApplications = admin.role === 'super_admin';
 
-  return (
-    <div className="min-h-screen overflow-x-clip bg-[var(--bg-page)] text-[var(--text-primary)] lg:flex">
-      {/* Sidebar */}
-      <aside className="hidden w-[248px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-card)] lg:flex">
-        <div className="flex h-16 items-center border-b border-[var(--border-hairline)] px-5">
-          <BrandMark eventName={config?.eventName || 'Meridian Summit'} />
+  function renderSidebarContent(variant: 'desktop' | 'mobile') {
+    const isMobile = variant === 'mobile';
+    return (
+      <>
+        <div className="flex items-center justify-between gap-3 px-5 pt-6 pb-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--text-primary)] text-white shadow-sm"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 16 16"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+                <rect x="9" y="2" width="5" height="5" rx="1" fill="currentColor" />
+                <rect x="2" y="9" width="5" height="5" rx="1" fill="currentColor" />
+                <path d="M9.5 11.5H13.5M11.5 9.5V13.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <div className="text-[16px] font-bold leading-tight tracking-[-0.01em] text-[var(--text-primary)]">
+                Admin
+              </div>
+              <div className="truncate text-[12px] text-[var(--text-muted)]">
+                {config?.eventName || 'Nexcore Institute'}
+              </div>
+            </div>
+          </div>
+
+          {isMobile && (
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+              aria-label="Close navigation sidebar"
+            >
+              <X className="h-5 w-5" strokeWidth={1.75} />
+            </button>
+          )}
         </div>
 
-        <nav className="flex-1 px-3 py-5" aria-label="Dashboard sections">
-          <p className="px-3 pb-2 text-[12px] text-[var(--text-muted)]">
-            Workspace
-          </p>
-          <div className="space-y-1">
-            {visibleNavItems.map((item) => {
+        <nav
+          className="flex-1 overflow-y-auto px-3.5 pb-4"
+          aria-label={isMobile ? 'Mobile dashboard sections' : 'Dashboard sections'}
+        >
+          <div className="space-y-1.5">
+            {visibleNavItems.map((item, idx) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
-                <button
+                <motion.button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`relative flex h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-[14px] transition-colors duration-150 ${
+                  initial={isMobile ? { opacity: 0, x: -14 } : false}
+                  animate={isMobile ? { opacity: 1, x: 0 } : undefined}
+                  transition={
+                    isMobile
+                      ? { delay: 0.04 + idx * 0.035, duration: 0.24, ease: SIDEBAR_EASE }
+                      : undefined
+                  }
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    if (isMobile) setMobileNavOpen(false);
+                  }}
+                  className={`relative flex h-11 w-full items-center gap-3 rounded-[12px] px-4 text-[14px] transition-colors duration-150 ${
                     isActive
-                      ? 'font-medium text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]'
+                      ? 'font-semibold text-white'
+                      : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {isActive && (
                     <motion.span
-                      layoutId="desktop-sidebar-active"
-                      transition={{ duration: 0.22, ease: SIDEBAR_EASE }}
-                      className="absolute inset-0 rounded-[8px] bg-[var(--bg-raised)]"
+                      layoutId={isMobile ? 'mobile-sidebar-pill' : 'desktop-sidebar-pill'}
+                      transition={{ duration: 0.24, ease: SIDEBAR_EASE }}
+                      className="absolute inset-0 rounded-[12px] bg-[var(--accent)] shadow-[0_6px_16px_-4px_rgba(37,99,235,0.45)]"
                     />
                   )}
                   <Icon
-                    className={`relative z-10 h-4 w-4 shrink-0 transition-colors duration-150 ${
-                      isActive ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                    className={`relative z-10 h-[18px] w-[18px] shrink-0 transition-colors duration-150 ${
+                      isActive ? 'text-white' : 'text-[var(--text-muted)]'
                     }`}
-                    strokeWidth={1.5}
+                    strokeWidth={1.75}
                   />
-                  <span className="relative z-10">{item.label}</span>
-                </button>
+                  <span className="relative z-10 truncate">{item.label}</span>
+                </motion.button>
               );
             })}
           </div>
 
-          <div className="mt-6 border-t border-[var(--border-hairline)] pt-5">
-            <p className="px-3 pb-2 text-[12px] text-[var(--text-muted)]">
+          <div className="mt-6 border-t border-[var(--border-hairline)] pt-4">
+            <p className="px-4 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
               Public links
             </p>
             <Link
               href="/"
-              className="flex h-9 items-center gap-2.5 rounded-[8px] px-3 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+              onClick={() => {
+                if (isMobile) setMobileNavOpen(false);
+              }}
+              className="flex h-10 items-center gap-3 rounded-[12px] px-4 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
             >
-              <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
+              <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.6} />
               Registration form
             </Link>
             <Link
               href="/scanner"
-              className="flex h-9 items-center gap-2.5 rounded-[8px] px-3 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+              onClick={() => {
+                if (isMobile) setMobileNavOpen(false);
+              }}
+              className="flex h-10 items-center gap-3 rounded-[12px] px-4 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
             >
-              <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
+              <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.6} />
               QR scanner
             </Link>
           </div>
         </nav>
 
-        <div className="border-t border-[var(--border-hairline)] p-4">
-          <div className="text-[13px] font-medium text-[var(--text-primary)]">
-            {admin.name}
-          </div>
-          <div className="mt-0.5 font-mono text-[12px] text-[var(--text-muted)]">
-            {admin.role === 'super_admin' ? 'Super admin' : 'Reviewer'}
+        <div className="mt-auto border-t border-[var(--border-hairline)] p-3.5">
+          <div className="mb-1 truncate px-3.5 text-[11px] text-[var(--text-muted)]">
+            {admin?.name} · {admin?.role === 'super_admin' ? 'Super admin' : 'Reviewer'}
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="mt-3 inline-flex h-8 items-center gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="flex h-11 w-full items-center gap-3 rounded-[12px] px-3.5 text-[14px] font-medium text-[var(--negative)] transition-colors hover:bg-[var(--negative)]/10"
           >
-            <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
-            Sign out
+            <LogOut className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
+            Logout
           </button>
         </div>
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-screen overflow-x-clip bg-[var(--bg-page)] text-[var(--text-primary)] lg:flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden w-[256px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-card)] lg:flex">
+        {renderSidebarContent('desktop')}
       </aside>
 
       {/* Main Content */}
@@ -622,107 +798,28 @@ export default function AdminDashboardPage() {
         {/* Mobile Slide-Over Sidebar */}
         <AnimatePresence>
           {mobileNavOpen && (
-            <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Dashboard navigation">
+            <div
+              className="fixed inset-0 z-50 flex lg:hidden"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Dashboard navigation"
+            >
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.22, ease: SIDEBAR_EASE }}
+                transition={{ duration: 0.25, ease: SIDEBAR_EASE }}
                 onClick={() => setMobileNavOpen(false)}
-                className="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
+                className="fixed inset-0 bg-black/35 backdrop-blur-[3px]"
               />
               <motion.aside
                 initial={{ x: '-100%' }}
                 animate={{ x: 0 }}
                 exit={{ x: '-100%' }}
-                transition={{ duration: 0.28, ease: SIDEBAR_EASE }}
-                className="relative z-10 flex h-full w-[272px] max-w-[82vw] flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-2xl"
+                transition={{ type: 'spring', stiffness: 360, damping: 34, mass: 0.85 }}
+                className="relative z-10 flex h-full w-[280px] max-w-[82vw] flex-col bg-[var(--bg-card)] shadow-[12px_0_40px_-10px_rgba(0,0,0,0.22)]"
               >
-                <div className="flex h-16 items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4">
-                  <BrandMark eventName={config?.eventName || 'Nexcore Institute'} />
-                  <button
-                    type="button"
-                    onClick={() => setMobileNavOpen(false)}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    aria-label="Close navigation sidebar"
-                  >
-                    <X className="h-4 w-4" strokeWidth={1.5} />
-                  </button>
-                </div>
-
-                <nav className="flex-1 overflow-y-auto px-3 py-5" aria-label="Mobile dashboard sections">
-                  <p className="px-3 pb-2 text-[12px] text-[var(--text-muted)]">
-                    Workspace
-                  </p>
-                  <div className="space-y-1">
-                    {visibleNavItems.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = activeTab === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            setActiveTab(item.id);
-                            setMobileNavOpen(false);
-                          }}
-                          className={`flex h-10 w-full items-center gap-2.5 rounded-[8px] px-3 text-[14px] transition-colors duration-150 ${
-                            isActive
-                              ? 'bg-[var(--bg-raised)] font-medium text-[var(--text-primary)]'
-                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          <Icon
-                            className={`h-4 w-4 shrink-0 ${
-                              isActive ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
-                            }`}
-                            strokeWidth={1.5}
-                          />
-                          <span>{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="mt-6 border-t border-[var(--border-hairline)] pt-5">
-                    <p className="px-3 pb-2 text-[12px] text-[var(--text-muted)]">
-                      Public links
-                    </p>
-                    <Link
-                      href="/"
-                      onClick={() => setMobileNavOpen(false)}
-                      className="flex h-10 items-center gap-2.5 rounded-[8px] px-3 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
-                    >
-                      <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
-                      Registration form
-                    </Link>
-                    <Link
-                      href="/scanner"
-                      onClick={() => setMobileNavOpen(false)}
-                      className="flex h-10 items-center gap-2.5 rounded-[8px] px-3 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
-                    >
-                      <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
-                      QR scanner
-                    </Link>
-                  </div>
-                </nav>
-
-                <div className="border-t border-[var(--border-hairline)] p-4">
-                  <div className="text-[13px] font-medium text-[var(--text-primary)]">
-                    {admin.name}
-                  </div>
-                  <div className="mt-0.5 font-mono text-[12px] text-[var(--text-muted)]">
-                    {admin.role === 'super_admin' ? 'Super admin' : 'Reviewer'}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  >
-                    <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    Sign out
-                  </button>
-                </div>
+                {renderSidebarContent('mobile')}
               </motion.aside>
             </div>
           )}
@@ -925,7 +1022,16 @@ export default function AdminDashboardPage() {
                               : 'direct'}
                           {item.approachedBy ? ` · ${item.approachedBy}` : ''}
                         </span>
-                        <span className="font-mono tabular-nums">{formatDate(item.createdAt)}</span>
+                        {canDeleteApplications && (
+                          <DeleteRegistrationControl
+                            id={item.applicationId}
+                            confirming={confirmDeleteId === item._id}
+                            deleting={deletingId === item._id}
+                            onRequestConfirm={() => setConfirmDeleteId(item._id)}
+                            onCancel={() => setConfirmDeleteId(null)}
+                            onConfirm={() => handleDeleteApplication(item)}
+                          />
+                        )}
                       </div>
                     </div>
                   ))
@@ -969,7 +1075,7 @@ export default function AdminDashboardPage() {
                           <ArrowDownUp className="h-3 w-3" strokeWidth={1.5} />
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-right font-medium">Details</th>
+                      <th className="px-4 py-3 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-hairline)]">
@@ -1037,16 +1143,28 @@ export default function AdminDashboardPage() {
                             {formatDate(item.createdAt)}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openApplicationDrawer(item);
-                              }}
-                              className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                            >
-                              Inspect
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openApplicationDrawer(item);
+                                }}
+                                className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                              >
+                                Inspect
+                              </button>
+                              {canDeleteApplications && (
+                                <DeleteRegistrationControl
+                                  id={item.applicationId}
+                                  confirming={confirmDeleteId === item._id}
+                                  deleting={deletingId === item._id}
+                                  onRequestConfirm={() => setConfirmDeleteId(item._id)}
+                                  onCancel={() => setConfirmDeleteId(null)}
+                                  onConfirm={() => handleDeleteApplication(item)}
+                                />
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -1989,6 +2107,25 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
               </div>
+
+              {canDeleteApplications && (
+                <div className="border-t border-[var(--border-hairline)] pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-[12px] text-[var(--text-muted)]">
+                      Permanently remove this registration record.
+                    </span>
+                    <DeleteRegistrationControl
+                      id={selectedApp.applicationId}
+                      confirming={confirmDeleteId === selectedApp._id}
+                      deleting={deletingId === selectedApp._id}
+                      variant="full"
+                      onRequestConfirm={() => setConfirmDeleteId(selectedApp._id)}
+                      onCancel={() => setConfirmDeleteId(null)}
+                      onConfirm={() => handleDeleteApplication(selectedApp)}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
             </motion.div>
           </div>
