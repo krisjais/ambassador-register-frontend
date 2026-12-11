@@ -209,6 +209,7 @@ export default function AdminDashboardPage() {
   const [config, setConfig] = useState<PublicEventConfig | null>(null);
   const [deadlineInput, setDeadlineInput] = useState('');
   const [savingConfig, setSavingConfig] = useState(false);
+  const [optionsDrafts, setOptionsDrafts] = useState<Record<string, string>>({});
 
   // Audit logs tab
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -478,22 +479,30 @@ export default function AdminDashboardPage() {
               title: b.title,
               description: b.description,
             })),
-            registrationFields: config.registrationFields.map((f) => ({
-              key: f.key,
-              label: f.label,
-              type: f.type,
-              placeholder: f.placeholder || '',
-              required: f.required,
-              enabled: f.enabled,
-              isBuiltIn: f.isBuiltIn,
-              ...(f.type === 'select' && f.options ? { options: f.options } : {}),
-            })),
+            registrationFields: config.registrationFields.map((f) => {
+              const cleanedOptions = (f.options || [])
+                .map((opt) => opt.trim())
+                .filter(Boolean);
+              return {
+                key: f.key,
+                label: f.label,
+                type: f.type,
+                placeholder: f.placeholder || '',
+                required: f.required,
+                enabled: f.enabled,
+                isBuiltIn: f.isBuiltIn,
+                ...(f.type === 'select' && cleanedOptions.length > 0
+                  ? { options: cleanedOptions }
+                  : {}),
+              };
+            }),
             contact: config.contact,
           }),
         },
         true
       );
       setConfig(updated);
+      setOptionsDrafts({});
       setFeedbackBanner({
         type: 'success',
         message: 'Program configuration & form fields saved',
@@ -608,7 +617,7 @@ export default function AdminDashboardPage() {
     const isMobile = variant === 'mobile';
     return (
       <>
-        <div className="flex items-center justify-between gap-3 px-5 pt-6 pb-5">
+        <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-4 pb-3.5">
           <div className="flex min-w-0 items-center gap-3">
             <span
               aria-hidden="true"
@@ -650,10 +659,10 @@ export default function AdminDashboardPage() {
         </div>
 
         <nav
-          className="flex-1 overflow-y-auto px-3.5 pb-4"
+          className="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
           aria-label={isMobile ? 'Mobile dashboard sections' : 'Dashboard sections'}
         >
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             {visibleNavItems.map((item, idx) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -672,7 +681,7 @@ export default function AdminDashboardPage() {
                     setActiveTab(item.id);
                     if (isMobile) setMobileNavOpen(false);
                   }}
-                  className={`relative flex h-11 w-full items-center gap-3 rounded-[12px] px-4 text-[14px] transition-colors duration-150 ${
+                  className={`relative flex h-10 w-full items-center gap-3 rounded-[11px] px-3.5 text-[14px] transition-colors duration-150 ${
                     isActive
                       ? 'font-semibold text-white'
                       : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]'
@@ -682,11 +691,11 @@ export default function AdminDashboardPage() {
                     <motion.span
                       layoutId={isMobile ? 'mobile-sidebar-pill' : 'desktop-sidebar-pill'}
                       transition={{ duration: 0.24, ease: SIDEBAR_EASE }}
-                      className="absolute inset-0 rounded-[12px] bg-[var(--accent)] shadow-[0_6px_16px_-4px_rgba(37,99,235,0.45)]"
+                      className="absolute inset-0 rounded-[11px] bg-[var(--accent)] shadow-[0_6px_16px_-4px_rgba(37,99,235,0.45)]"
                     />
                   )}
                   <Icon
-                    className={`relative z-10 h-[18px] w-[18px] shrink-0 transition-colors duration-150 ${
+                    className={`relative z-10 h-[17px] w-[17px] shrink-0 transition-colors duration-150 ${
                       isActive ? 'text-white' : 'text-[var(--text-muted)]'
                     }`}
                     strokeWidth={1.75}
@@ -697,8 +706,8 @@ export default function AdminDashboardPage() {
             })}
           </div>
 
-          <div className="mt-6 border-t border-[var(--border-hairline)] pt-4">
-            <p className="px-4 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="mt-4 border-t border-[var(--border-hairline)] pt-3">
+            <p className="px-3.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
               Public links
             </p>
             <Link
@@ -706,7 +715,7 @@ export default function AdminDashboardPage() {
               onClick={() => {
                 if (isMobile) setMobileNavOpen(false);
               }}
-              className="flex h-10 items-center gap-3 rounded-[12px] px-4 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+              className="flex h-9 items-center gap-3 rounded-[10px] px-3.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
             >
               <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.6} />
               Registration form
@@ -716,7 +725,7 @@ export default function AdminDashboardPage() {
               onClick={() => {
                 if (isMobile) setMobileNavOpen(false);
               }}
-              className="flex h-10 items-center gap-3 rounded-[12px] px-4 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+              className="flex h-9 items-center gap-3 rounded-[10px] px-3.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
             >
               <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.6} />
               QR scanner
@@ -724,16 +733,16 @@ export default function AdminDashboardPage() {
           </div>
         </nav>
 
-        <div className="mt-auto border-t border-[var(--border-hairline)] p-3.5">
+        <div className="mt-auto shrink-0 border-t border-[var(--border-hairline)] p-3">
           <div className="mb-1 truncate px-3.5 text-[11px] text-[var(--text-muted)]">
             {admin?.name} · {admin?.role === 'super_admin' ? 'Super admin' : 'Reviewer'}
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="flex h-11 w-full items-center gap-3 rounded-[12px] px-3.5 text-[14px] font-medium text-[var(--negative)] transition-colors hover:bg-[var(--negative)]/10"
+            className="flex h-10 w-full items-center gap-3 rounded-[11px] px-3.5 text-[14px] font-medium text-[var(--negative)] transition-colors hover:bg-[var(--negative)]/10"
           >
-            <LogOut className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
+            <LogOut className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} />
             Logout
           </button>
         </div>
@@ -744,7 +753,7 @@ export default function AdminDashboardPage() {
   return (
     <div className="min-h-screen overflow-x-clip bg-[var(--bg-page)] text-[var(--text-primary)] lg:flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-[256px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-card)] lg:flex">
+      <aside className="hidden w-[256px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-card)] lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-hidden">
         {renderSidebarContent('desktop')}
       </aside>
 
@@ -817,7 +826,7 @@ export default function AdminDashboardPage() {
                 animate={{ x: 0 }}
                 exit={{ x: '-100%' }}
                 transition={{ type: 'spring', stiffness: 360, damping: 34, mass: 0.85 }}
-                className="relative z-10 flex h-full w-[280px] max-w-[82vw] flex-col bg-[var(--bg-card)] shadow-[12px_0_40px_-10px_rgba(0,0,0,0.22)]"
+                className="relative z-10 flex h-[100dvh] w-[272px] max-w-[82vw] flex-col overflow-hidden overscroll-contain bg-[var(--bg-card)] shadow-[12px_0_40px_-10px_rgba(0,0,0,0.22)]"
               >
                 {renderSidebarContent('mobile')}
               </motion.aside>
@@ -1240,13 +1249,13 @@ export default function AdminDashboardPage() {
                 )}
               </div>
 
-              <div className="mt-6 space-y-4">
+              <div className="mt-5 space-y-3">
                 {config.registrationFields.map((field, idx) => (
                   <div
                     key={field.key}
-                    className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-page)] p-4"
+                    className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3.5"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-[12px] font-medium text-[var(--text-primary)]">
                           {field.key}
@@ -1295,7 +1304,7 @@ export default function AdminDashboardPage() {
                       )}
                     </div>
 
-                    <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                       <div>
                         <label className="block text-[12px] font-medium text-[var(--text-secondary)]">
                           Field label
@@ -1314,10 +1323,15 @@ export default function AdminDashboardPage() {
                           Field type
                         </label>
                         <select
-                          disabled={admin.role !== 'super_admin' || field.isBuiltIn}
+                          disabled={admin.role !== 'super_admin'}
                           value={field.type}
                           onChange={(e) => {
                             const nextType = e.target.value as FormFieldType;
+                            setOptionsDrafts((prev) => {
+                              const copy = { ...prev };
+                              delete copy[field.key];
+                              return copy;
+                            });
                             updateFieldAt(idx, {
                               type: nextType,
                               ...(nextType === 'select' && (!field.options || field.options.length === 0)
@@ -1325,7 +1339,7 @@ export default function AdminDashboardPage() {
                                 : {}),
                             });
                           }}
-                          className="mt-1 h-9 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-[13px] disabled:opacity-60"
+                          className="mt-1 h-9 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-[13px] text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-60"
                         >
                           {FORM_FIELD_TYPES.map((t) => (
                             <option key={t} value={t}>
@@ -1409,13 +1423,29 @@ export default function AdminDashboardPage() {
                         <input
                           type="text"
                           disabled={admin.role !== 'super_admin'}
-                          value={(field.options || []).join(', ')}
-                          onChange={(e) =>
+                          value={
+                            optionsDrafts[field.key] !== undefined
+                              ? optionsDrafts[field.key]
+                              : (field.options || []).join(', ')
+                          }
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setOptionsDrafts((prev) => ({
+                              ...prev,
+                              [field.key]: raw,
+                            }));
                             updateFieldAt(idx, {
-                              options: e.target.value
+                              options: raw
                                 .split(',')
                                 .map((s) => s.trim())
                                 .filter(Boolean),
+                            });
+                          }}
+                          onBlur={() =>
+                            setOptionsDrafts((prev) => {
+                              const copy = { ...prev };
+                              delete copy[field.key];
+                              return copy;
                             })
                           }
                           placeholder="Option 1, Option 2, Option 3"
