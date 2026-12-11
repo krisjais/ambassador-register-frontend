@@ -2,7 +2,9 @@
 
 import {
   AlertCircle,
+  ArrowDown,
   ArrowDownUp,
+  ArrowUp,
   Check,
   CheckCircle2,
   ClipboardList,
@@ -19,6 +21,7 @@ import {
   Search,
   Settings,
   Shield,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -37,11 +40,14 @@ import {
   ApplicationRecord,
   AuditLogEntry,
   DashboardStats,
+  FORM_FIELD_TYPES,
+  FormFieldConfig,
+  FormFieldType,
   PublicEventConfig,
   YEAR_OF_STUDY_OPTIONS,
 } from '@/lib/types';
 
-type AdminTab = 'applications' | 'qr' | 'settings' | 'audit';
+type AdminTab = 'applications' | 'fields' | 'qr' | 'settings' | 'audit';
 
 function formatDate(iso?: string | null): string {
   if (!iso) return '—';
@@ -353,6 +359,16 @@ export default function AdminDashboardPage() {
               title: b.title,
               description: b.description,
             })),
+            registrationFields: config.registrationFields.map((f) => ({
+              key: f.key,
+              label: f.label,
+              type: f.type,
+              placeholder: f.placeholder || '',
+              required: f.required,
+              enabled: f.enabled,
+              isBuiltIn: f.isBuiltIn,
+              ...(f.type === 'select' && f.options ? { options: f.options } : {}),
+            })),
             contact: config.contact,
           }),
         },
@@ -361,7 +377,7 @@ export default function AdminDashboardPage() {
       setConfig(updated);
       setFeedbackBanner({
         type: 'success',
-        message: 'Program configuration saved',
+        message: 'Program configuration & form fields saved',
       });
     } catch (err) {
       setFeedbackBanner({
@@ -371,6 +387,57 @@ export default function AdminDashboardPage() {
     } finally {
       setSavingConfig(false);
     }
+  }
+
+  function addCustomField() {
+    if (!config) return;
+    const existingKeys = new Set(config.registrationFields.map((f) => f.key));
+    let idx = config.registrationFields.length + 1;
+    let key = `custom_field_${idx}`;
+    while (existingKeys.has(key)) {
+      idx += 1;
+      key = `custom_field_${idx}`;
+    }
+    const nextField: FormFieldConfig = {
+      key,
+      label: 'New Field',
+      type: 'text',
+      placeholder: '',
+      required: false,
+      enabled: true,
+      isBuiltIn: false,
+    };
+    setConfig({
+      ...config,
+      registrationFields: [...config.registrationFields, nextField],
+    });
+  }
+
+  function updateFieldAt(index: number, patch: Partial<FormFieldConfig>) {
+    if (!config) return;
+    const next = [...config.registrationFields];
+    next[index] = { ...next[index], ...patch };
+    setConfig({ ...config, registrationFields: next });
+  }
+
+  function moveField(index: number, direction: -1 | 1) {
+    if (!config) return;
+    const target = index + direction;
+    if (target < 0 || target >= config.registrationFields.length) return;
+    const next = [...config.registrationFields];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    setConfig({ ...config, registrationFields: next });
+  }
+
+  function removeFieldAt(index: number) {
+    if (!config) return;
+    const target = config.registrationFields[index];
+    if (target?.isBuiltIn) return;
+    setConfig({
+      ...config,
+      registrationFields: config.registrationFields.filter((_, i) => i !== index),
+    });
   }
 
   async function handleLogout() {
@@ -407,6 +474,7 @@ export default function AdminDashboardPage() {
     superAdminOnly?: boolean;
   }> = [
     { id: 'applications', label: 'Registrations', icon: ClipboardList },
+    { id: 'fields', label: 'Form fields', icon: SlidersHorizontal },
     { id: 'qr', label: 'QR studio', icon: QrCode },
     { id: 'settings', label: 'Program settings', icon: Settings },
     { id: 'audit', label: 'Audit logs', icon: Shield, superAdminOnly: true },
@@ -770,16 +838,16 @@ export default function AdminDashboardPage() {
                       </div>
                       <div>
                         <p className="text-[15px] font-medium text-[var(--text-primary)]">
-                          {item.fullName}
+                          {item.fullName || item.applicationId}
                         </p>
                         <p className="break-all text-[12px] text-[var(--text-muted)]">
-                          {item.email}
+                          {item.email || '—'}
                         </p>
                       </div>
                       <div className="text-[13px] text-[var(--text-secondary)]">
-                        <p>{item.collegeName}</p>
+                        <p>{item.collegeName || '—'}</p>
                         <p className="text-[12px] text-[var(--text-muted)]">
-                          {item.courseDegree} · {item.yearOfStudy}
+                          {[item.courseDegree, item.yearOfStudy].filter(Boolean).join(' · ') || '—'}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px] text-[var(--text-muted)]">
@@ -871,16 +939,18 @@ export default function AdminDashboardPage() {
                           </td>
                           <td className="px-4 py-3">
                             <div className="font-medium text-[var(--text-primary)]">
-                              {item.fullName}
+                              {item.fullName || '—'}
                             </div>
                             <div className="text-[12px] text-[var(--text-muted)]">
-                              {item.email}
+                              {item.email || '—'}
                             </div>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="text-[var(--text-primary)]">{item.collegeName}</div>
+                            <div className="text-[var(--text-primary)]">
+                              {item.collegeName || '—'}
+                            </div>
                             <div className="text-[12px] text-[var(--text-muted)]">
-                              {item.courseDegree} · {item.yearOfStudy}
+                              {[item.courseDegree, item.yearOfStudy].filter(Boolean).join(' · ') || '—'}
                             </div>
                           </td>
                           <td className="px-4 py-3 text-[12px] text-[var(--text-secondary)]">
@@ -943,6 +1013,234 @@ export default function AdminDashboardPage() {
                     Next
                   </button>
                 </div>
+              </div>
+            </section>
+          )}
+
+          {/* TAB: FORM FIELDS */}
+          {activeTab === 'fields' && config && (
+            <section className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 sm:p-6">
+              <div className="flex flex-col gap-4 border-b border-[var(--border-hairline)] pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-[17px] font-medium text-[var(--text-primary)] sm:text-[18px]">
+                    Registration form builder
+                  </h2>
+                  <p className="mt-1 text-[13px] text-[var(--text-secondary)] sm:text-[14px]">
+                    Create new custom fields, toggle required or optional status, hide fields, or reorder how they appear on the registration form.
+                  </p>
+                </div>
+
+                {admin.role === 'super_admin' ? (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={addCustomField}
+                      className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-page)] px-4 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-raised)] sm:w-auto"
+                    >
+                      <Plus className="h-4 w-4" strokeWidth={1.5} />
+                      Add new field
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingConfig}
+                      onClick={handleSaveConfig}
+                      className="inline-flex h-10 w-full items-center justify-center rounded-[8px] bg-[var(--accent)] px-5 text-[14px] font-medium text-[var(--bg-card)] hover:bg-[var(--accent-hover)] disabled:opacity-60 sm:w-auto"
+                    >
+                      {savingConfig ? 'Saving...' : 'Save form fields'}
+                    </button>
+                  </div>
+                ) : (
+                  <span className="rounded-[6px] bg-[var(--bg-raised)] px-3 py-1.5 text-[12px] text-[var(--text-secondary)]">
+                    Read-only (Super admin required to edit)
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-6 space-y-4">
+                {config.registrationFields.map((field, idx) => (
+                  <div
+                    key={field.key}
+                    className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-page)] p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[12px] font-medium text-[var(--text-primary)]">
+                          {field.key}
+                        </span>
+                        <span className="rounded-[6px] bg-[var(--bg-card)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
+                          {field.isBuiltIn ? 'Built-in' : 'Custom'}
+                        </span>
+                        {!field.enabled && (
+                          <span className="rounded-[6px] bg-[var(--warning-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--warning)]">
+                            Hidden
+                          </span>
+                        )}
+                      </div>
+
+                      {admin.role === 'super_admin' && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveField(idx, -1)}
+                            aria-label="Move field up"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === config.registrationFields.length - 1}
+                            onClick={() => moveField(idx, 1)}
+                            aria-label="Move field down"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          </button>
+                          {!field.isBuiltIn && (
+                            <button
+                              type="button"
+                              onClick={() => removeFieldAt(idx)}
+                              aria-label="Delete custom field"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--negative)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                      <div>
+                        <label className="block text-[12px] font-medium text-[var(--text-secondary)]">
+                          Field label
+                        </label>
+                        <input
+                          type="text"
+                          disabled={admin.role !== 'super_admin'}
+                          value={field.label}
+                          onChange={(e) => updateFieldAt(idx, { label: e.target.value })}
+                          className="mt-1 h-9 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-[13px]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[12px] font-medium text-[var(--text-secondary)]">
+                          Field type
+                        </label>
+                        <select
+                          disabled={admin.role !== 'super_admin' || field.isBuiltIn}
+                          value={field.type}
+                          onChange={(e) => {
+                            const nextType = e.target.value as FormFieldType;
+                            updateFieldAt(idx, {
+                              type: nextType,
+                              ...(nextType === 'select' && (!field.options || field.options.length === 0)
+                                ? { options: ['Option 1', 'Option 2'] }
+                                : {}),
+                            });
+                          }}
+                          className="mt-1 h-9 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-[13px] disabled:opacity-60"
+                        >
+                          {FORM_FIELD_TYPES.map((t) => (
+                            <option key={t} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[12px] font-medium text-[var(--text-secondary)]">
+                          Placeholder
+                        </label>
+                        <input
+                          type="text"
+                          disabled={admin.role !== 'super_admin'}
+                          value={field.placeholder || ''}
+                          onChange={(e) =>
+                            updateFieldAt(idx, { placeholder: e.target.value })
+                          }
+                          placeholder="Hint text"
+                          className="mt-1 h-9 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-[13px]"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-4 pt-2 sm:pt-5">
+                        <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-[var(--text-primary)]">
+                          <input
+                            type="checkbox"
+                            disabled={admin.role !== 'super_admin'}
+                            checked={field.required}
+                            onChange={(e) =>
+                              updateFieldAt(idx, { required: e.target.checked })
+                            }
+                            className="h-4 w-4 accent-[var(--accent)]"
+                          />
+                          Required
+                        </label>
+
+                        <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-[var(--text-primary)]">
+                          <input
+                            type="checkbox"
+                            disabled={admin.role !== 'super_admin'}
+                            checked={field.enabled}
+                            onChange={(e) =>
+                              updateFieldAt(idx, { enabled: e.target.checked })
+                            }
+                            className="h-4 w-4 accent-[var(--accent)]"
+                          />
+                          Visible
+                        </label>
+                      </div>
+                    </div>
+
+                    {!field.isBuiltIn && (
+                      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label className="block text-[12px] font-medium text-[var(--text-secondary)]">
+                            Field key (API / CSV identifier)
+                          </label>
+                          <input
+                            type="text"
+                            disabled={admin.role !== 'super_admin'}
+                            value={field.key}
+                            onChange={(e) =>
+                              updateFieldAt(idx, {
+                                key: e.target.value.replace(/[^a-zA-Z0-9_]/g, '_'),
+                              })
+                            }
+                            className="mt-1 h-9 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 font-mono text-[12px]"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {field.type === 'select' && (
+                      <div className="mt-3">
+                        <label className="block text-[12px] font-medium text-[var(--text-secondary)]">
+                          Dropdown options (comma-separated)
+                        </label>
+                        <input
+                          type="text"
+                          disabled={admin.role !== 'super_admin'}
+                          value={(field.options || []).join(', ')}
+                          onChange={(e) =>
+                            updateFieldAt(idx, {
+                              options: e.target.value
+                                .split(',')
+                                .map((s) => s.trim())
+                                .filter(Boolean),
+                            })
+                          }
+                          placeholder="Option 1, Option 2, Option 3"
+                          className="mt-1 h-9 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-[13px]"
+                        />
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             </section>
           )}
@@ -1479,7 +1777,7 @@ export default function AdminDashboardPage() {
                   {selectedApp.applicationId}
                 </p>
                 <h2 className="mt-0.5 truncate text-[17px] font-medium text-[var(--text-primary)] sm:text-[18px]">
-                  {selectedApp.fullName}
+                  {selectedApp.fullName || selectedApp.applicationId}
                 </h2>
               </div>
               <button
@@ -1516,23 +1814,25 @@ export default function AdminDashboardPage() {
                   <div>
                     <dt className="text-[12px] text-[var(--text-muted)]">Email</dt>
                     <dd className="mt-0.5 break-all text-[var(--text-primary)]">
-                      {selectedApp.email}
+                      {selectedApp.email || <span className="text-[var(--text-muted)]">Not provided</span>}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-[12px] text-[var(--text-muted)]">Phone / WhatsApp</dt>
                     <dd className="mt-0.5 font-mono text-[13px] text-[var(--text-primary)]">
-                      {selectedApp.phone}
+                      {selectedApp.phone || <span className="text-[var(--text-muted)]">Not provided</span>}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-[12px] text-[var(--text-muted)]">City</dt>
-                    <dd className="mt-0.5 text-[var(--text-primary)]">{selectedApp.city}</dd>
+                    <dd className="mt-0.5 text-[var(--text-primary)]">
+                      {selectedApp.city || <span className="text-[var(--text-muted)]">Not provided</span>}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-[12px] text-[var(--text-muted)]">Year of study</dt>
                     <dd className="mt-0.5 text-[var(--text-primary)]">
-                      {selectedApp.yearOfStudy}
+                      {selectedApp.yearOfStudy || <span className="text-[var(--text-muted)]">Not provided</span>}
                     </dd>
                   </div>
                   <div className="sm:col-span-2">
@@ -1540,13 +1840,13 @@ export default function AdminDashboardPage() {
                       College / Institute
                     </dt>
                     <dd className="mt-0.5 text-[var(--text-primary)]">
-                      {selectedApp.collegeName}
+                      {selectedApp.collegeName || <span className="text-[var(--text-muted)]">Not provided</span>}
                     </dd>
                   </div>
                   <div className="sm:col-span-2">
                     <dt className="text-[12px] text-[var(--text-muted)]">Course / Degree</dt>
                     <dd className="mt-0.5 text-[var(--text-primary)]">
-                      {selectedApp.courseDegree}
+                      {selectedApp.courseDegree || <span className="text-[var(--text-muted)]">Not provided</span>}
                     </dd>
                   </div>
                   <div className="sm:col-span-2">
@@ -1577,6 +1877,20 @@ export default function AdminDashboardPage() {
                       )}
                     </dd>
                   </div>
+                  {selectedApp.customFields &&
+                    Object.entries(selectedApp.customFields).map(([key, val]) => {
+                      const label =
+                        config?.registrationFields?.find((f) => f.key === key)?.label ||
+                        key;
+                      return (
+                        <div key={key} className="sm:col-span-2">
+                          <dt className="text-[12px] text-[var(--text-muted)]">{label}</dt>
+                          <dd className="mt-0.5 break-words text-[var(--text-primary)]">
+                            {val || <span className="text-[var(--text-muted)]">Not provided</span>}
+                          </dd>
+                        </div>
+                      );
+                    })}
                 </dl>
               </div>
 

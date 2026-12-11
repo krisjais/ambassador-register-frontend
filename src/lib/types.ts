@@ -12,6 +12,29 @@ export type ApplicationStatus = 'Registered' | 'Pending Review' | 'Approved' | '
 export type RegistrationSource = 'qr' | 'referral' | 'direct';
 export type AdminRole = 'super_admin' | 'reviewer';
 
+export const FORM_FIELD_TYPES = [
+  'text',
+  'textarea',
+  'email',
+  'tel',
+  'url',
+  'number',
+  'select',
+] as const;
+
+export type FormFieldType = (typeof FORM_FIELD_TYPES)[number];
+
+export interface FormFieldConfig {
+  key: string;
+  label: string;
+  type: FormFieldType;
+  placeholder?: string;
+  required: boolean;
+  enabled: boolean;
+  isBuiltIn: boolean;
+  options?: string[];
+}
+
 export interface BenefitItem {
   title: string;
   description: string;
@@ -34,6 +57,7 @@ export interface PublicEventConfig {
   canAcceptRegistrations: boolean;
   closedMessage: string;
   defaultQrCampaign: string;
+  registrationFields: FormFieldConfig[];
   benefits: BenefitItem[];
   responsibilities: string[];
   eligibilityCriteria: string[];
@@ -72,15 +96,16 @@ export interface DashboardStats {
 export interface ApplicationRecord {
   _id: string;
   applicationId: string;
-  fullName: string;
-  email: string;
-  phone: string;
-  city: string;
-  collegeName: string;
-  courseDegree: string;
-  yearOfStudy: YearOfStudy;
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  city?: string;
+  collegeName?: string;
+  courseDegree?: string;
+  yearOfStudy?: string;
   linkedinUrl?: string;
   approachedBy?: string;
+  customFields?: Record<string, string>;
   agreedToTerms: boolean;
   consentedToDataProcessing: boolean;
   source: RegistrationSource;

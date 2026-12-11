@@ -11,47 +11,36 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { FormEvent, Suspense, useEffect, useMemo, useState } from 'react';
 import { BrandMark } from '@/components/BrandMark';
 import { ApiError, apiRequest } from '@/lib/api';
 import {
+  FormFieldConfig,
   PublicEventConfig,
   RegistrationResponse,
-  YEAR_OF_STUDY_OPTIONS,
-  YearOfStudy,
 } from '@/lib/types';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
-interface FormState {
-  fullName: string;
-  email: string;
-  phone: string;
-  city: string;
-  collegeName: string;
-  courseDegree: string;
-  yearOfStudy: YearOfStudy | '';
-  linkedinUrl: string;
-  approachedBy: string;
-  agreedToTerms: boolean;
-  consentedToDataProcessing: boolean;
-  website: string; // Honeypot
-}
+const BUILT_IN_KEYS = new Set([
+  'fullName',
+  'email',
+  'phone',
+  'city',
+  'collegeName',
+  'courseDegree',
+  'yearOfStudy',
+  'linkedinUrl',
+  'approachedBy',
+]);
 
-const INITIAL_FORM: FormState = {
-  fullName: '',
-  email: '',
-  phone: '',
-  city: '',
-  collegeName: '',
-  courseDegree: '',
-  yearOfStudy: '',
-  linkedinUrl: '',
-  approachedBy: '',
-  agreedToTerms: false,
-  consentedToDataProcessing: false,
-  website: '',
-};
+const FULL_WIDTH_KEYS = new Set([
+  'fullName',
+  'city',
+  'collegeName',
+  'linkedinUrl',
+  'approachedBy',
+]);
 
 function RegisterFormContent() {
   const searchParams = useSearchParams();
@@ -66,7 +55,11 @@ function RegisterFormContent() {
   const [loadingInit, setLoadingInit] = useState(true);
   const [initError, setInitError] = useState<string | null>(null);
 
-  const [form, setForm] = useState<FormState>(INITIAL_FORM);
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [consentedToDataProcessing, setConsentedToDataProcessing] = useState(false);
+  const [website, setWebsite] = useState(''); // Honeypot
+
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -103,51 +96,53 @@ function RegisterFormContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refParam]);
 
+  const activeFields: FormFieldConfig[] = useMemo(() => {
+    if (!config?.registrationFields) return [];
+    return config.registrationFields.filter((f) => f.enabled);
+  }, [config]);
+
   function validateClient(): Record<string, string> {
     const errors: Record<string, string> = {};
 
-    if (form.fullName.trim().length < 2) {
-      errors.fullName = 'Full name must be at least 2 characters';
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      errors.email = 'Please enter a valid email address';
-    }
-    const phoneDigits = form.phone.replace(/\D/g, '');
-    if (phoneDigits.length < 10 || phoneDigits.length > 15) {
-      errors.phone = 'Enter a valid 10 to 15 digit phone or WhatsApp number';
-    }
-    if (form.city.trim().length < 2) {
-      errors.city = 'City is required';
-    }
-    if (form.collegeName.trim().length < 2) {
-      errors.collegeName = 'College or institute name is required';
-    }
-    if (form.courseDegree.trim().length < 2) {
-      errors.courseDegree = 'Course or degree is required';
-    }
-    if (!form.yearOfStudy) {
-      errors.yearOfStudy = 'Please select your current year of study';
-    }
-    if (form.linkedinUrl.trim()) {
-      try {
-        const url = new URL(form.linkedinUrl.trim());
-        if (
-          !(url.protocol === 'https:' || url.protocol === 'http:') ||
-          !url.hostname.toLowerCase().includes('linkedin.com')
-        ) {
-          errors.linkedinUrl = 'Enter a valid LinkedIn URL (linkedin.com)';
+    for (const field of activeFields) {
+      const val = (fieldValues[field.key] || '').trim();
+      if (field.required && !val) {
+        errors[field.key] = `${field.label} is required`;
+        continue;
+      }
+      if (!val) continue;
+
+      if (field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+        errors[field.key] = 'Please enter a valid email address';
+      } else if (field.type === 'tel') {
+        const digits = val.replace(/\D/g, '');
+        if (digits.length < 10 || digits.length > 15) {
+          errors[field.key] = 'Enter a valid 10 to 15 digit phone or WhatsApp number';
         }
-      } catch {
-        errors.linkedinUrl = 'Enter a valid LinkedIn URL starting with https://';
+      } else if (field.type === 'url') {
+        try {
+          const url = new URL(val);
+          if (!(url.protocol === 'https:' || url.protocol === 'http:')) {
+            errors[field.key] = 'Enter a valid URL starting with https://';
+          }
+        } catch {
+          errors[field.key] = 'Enter a valid URL starting with https://';
+        }
+      } else if (field.type === 'number' && Number.isNaN(Number(val))) {
+        errors[field.key] = `${field.label} must be a valid number`;
+      } else if (
+        field.isBuiltIn &&
+        ['fullName', 'city', 'collegeName', 'courseDegree'].includes(field.key) &&
+        val.length < 2
+      ) {
+        errors[field.key] = `${field.label} must be at least 2 characters`;
       }
     }
-    if (form.approachedBy.trim().length > 120) {
-      errors.approachedBy = 'Approached by must be 120 characters or fewer';
-    }
-    if (!form.agreedToTerms) {
+
+    if (!agreedToTerms) {
       errors.agreedToTerms = 'Agreement to Terms and Conditions is required';
     }
-    if (!form.consentedToDataProcessing) {
+    if (!consentedToDataProcessing) {
       errors.consentedToDataProcessing =
         'Consent to processing registration information is required';
     }
@@ -166,26 +161,32 @@ function RegisterFormContent() {
 
     setSubmitting(true);
     try {
+      const builtInPayload: Record<string, string> = {};
+      const customFieldsPayload: Record<string, string> = {};
+
+      for (const field of activeFields) {
+        const val = (fieldValues[field.key] || '').trim();
+        if (!val) continue;
+        if (field.isBuiltIn || BUILT_IN_KEYS.has(field.key)) {
+          builtInPayload[field.key] = val;
+        } else {
+          customFieldsPayload[field.key] = val;
+        }
+      }
+
       const payload = {
-        fullName: form.fullName.trim(),
-        email: form.email.trim(),
-        phone: form.phone.trim(),
-        city: form.city.trim(),
-        collegeName: form.collegeName.trim(),
-        courseDegree: form.courseDegree.trim(),
-        yearOfStudy: form.yearOfStudy,
-        linkedinUrl: form.linkedinUrl.trim(),
-        ...(form.approachedBy.trim()
-          ? { approachedBy: form.approachedBy.trim() }
+        ...builtInPayload,
+        ...(Object.keys(customFieldsPayload).length > 0
+          ? { customFields: customFieldsPayload }
           : {}),
-        agreedToTerms: form.agreedToTerms,
-        consentedToDataProcessing: form.consentedToDataProcessing,
+        agreedToTerms,
+        consentedToDataProcessing,
         ...(sourceParam === 'qr' || utmSource === 'qr' ? { source: 'qr' } : {}),
         ...(utmSource ? { utmSource } : {}),
         ...(utmMedium ? { utmMedium } : {}),
         ...(utmCampaign ? { utmCampaign } : {}),
         ...(refParam ? { ref: refParam } : {}),
-        website: form.website,
+        website,
       };
 
       const result = await apiRequest<RegistrationResponse>('/registrations', {
@@ -223,7 +224,10 @@ function RegisterFormContent() {
 
   function resetForNewRegistration() {
     setConfirmation(null);
-    setForm(INITIAL_FORM);
+    setFieldValues({});
+    setAgreedToTerms(false);
+    setConsentedToDataProcessing(false);
+    setWebsite('');
     setFieldErrors({});
     setSubmitError(null);
   }
@@ -289,40 +293,30 @@ function RegisterFormContent() {
               </div>
             </div>
 
-            <div className="mt-6 grid gap-4 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] p-4 sm:grid-cols-2 sm:p-5">
-              <div>
-                <p className="text-[12px] text-[var(--text-muted)]">Unique registration ID</p>
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[16px] font-medium text-[var(--text-primary)] tabular-nums sm:text-[18px]">
-                    {confirmation.applicationId}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={copyApplicationId}
-                    className="inline-flex h-7 items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    aria-label="Copy registration ID"
-                  >
-                    {copiedId ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={1.5} />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
-                        Copy
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[12px] text-[var(--text-muted)]">Registration status</p>
-                <p className="mt-1.5 inline-flex items-center gap-2 text-[15px] font-medium text-[var(--positive)]">
-                  <span className="h-2 w-2 rounded-full bg-[var(--positive)]" />
-                  Registered
-                </p>
+            <div className="mt-6 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] p-4 sm:p-5">
+              <p className="text-[12px] text-[var(--text-muted)]">Unique registration ID</p>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[16px] font-medium text-[var(--text-primary)] tabular-nums sm:text-[18px]">
+                  {confirmation.applicationId}
+                </span>
+                <button
+                  type="button"
+                  onClick={copyApplicationId}
+                  className="inline-flex h-7 items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  aria-label="Copy registration ID"
+                >
+                  {copiedId ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={1.5} />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      Copy
+                    </>
+                  )}
+                </button>
               </div>
             </div>
 
@@ -387,7 +381,7 @@ function RegisterFormContent() {
                 Campus Ambassador registration
               </h1>
               <p className="mt-2 text-[14px] leading-[1.6] text-[var(--text-secondary)] sm:text-[15px]">
-                Complete your personal and academic details below for {config.eventName}.
+                Complete your details below for {config.eventName}.
               </p>
             </div>
 
@@ -415,257 +409,111 @@ function RegisterFormContent() {
                   type="text"
                   tabIndex={-1}
                   autoComplete="off"
-                  value={form.website}
-                  onChange={(e) => setForm({ ...form, website: e.target.value })}
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
                 />
               </div>
 
-              {/* Section 1: Personal Information */}
+              {/* Dynamic Registration Fields */}
               <fieldset className="space-y-4">
                 <legend className="text-[16px] font-medium text-[var(--text-primary)]">
-                  Personal information
+                  Registration details
                 </legend>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor="fullName"
-                      className="block text-[13px] font-medium text-[var(--text-secondary)]"
-                    >
-                      Full Name <span className="text-[var(--accent)]">*</span>
-                    </label>
-                    <input
-                      id="fullName"
-                      type="text"
-                      required
-                      value={form.fullName}
-                      onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                      placeholder="Riya Kulkarni"
-                      className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
-                    />
-                    {fieldErrors.fullName && (
-                      <p className="mt-1 text-[12px] text-[var(--negative)]">
-                        {fieldErrors.fullName}
-                      </p>
-                    )}
-                  </div>
+                  {activeFields.map((field) => {
+                    const value = fieldValues[field.key] || '';
+                    const errorMsg = fieldErrors[field.key];
+                    const spanFull =
+                      field.type === 'textarea' || FULL_WIDTH_KEYS.has(field.key);
 
-                  <div>
-                    <label
-                      htmlFor="email"
-                      className="block text-[13px] font-medium text-[var(--text-secondary)]"
-                    >
-                      Email Address <span className="text-[var(--accent)]">*</span>
-                    </label>
-                    <input
-                      id="email"
-                      type="email"
-                      required
-                      value={form.email}
-                      onChange={(e) => setForm({ ...form, email: e.target.value })}
-                      placeholder="riya@college.edu"
-                      className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
-                    />
-                    {fieldErrors.email && (
-                      <p className="mt-1 text-[12px] text-[var(--negative)]">
-                        {fieldErrors.email}
-                      </p>
-                    )}
-                  </div>
+                    return (
+                      <div
+                        key={field.key}
+                        className={spanFull ? 'sm:col-span-2' : ''}
+                      >
+                        <label
+                          htmlFor={`field-${field.key}`}
+                          className="block text-[13px] font-medium text-[var(--text-secondary)]"
+                        >
+                          {field.label}{' '}
+                          {field.required ? (
+                            <span className="text-[var(--accent)]">*</span>
+                          ) : (
+                            <span className="font-normal text-[var(--text-muted)]">
+                              (Optional)
+                            </span>
+                          )}
+                        </label>
 
-                  <div>
-                    <label
-                      htmlFor="phone"
-                      className="block text-[13px] font-medium text-[var(--text-secondary)]"
-                    >
-                      Phone / WhatsApp Number <span className="text-[var(--accent)]">*</span>
-                    </label>
-                    <input
-                      id="phone"
-                      type="tel"
-                      required
-                      value={form.phone}
-                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                      placeholder="+91 98201 44510"
-                      className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
-                    />
-                    {fieldErrors.phone && (
-                      <p className="mt-1 text-[12px] text-[var(--negative)]">
-                        {fieldErrors.phone}
-                      </p>
-                    )}
-                  </div>
+                        {field.type === 'select' ? (
+                          <select
+                            id={`field-${field.key}`}
+                            required={field.required}
+                            value={value}
+                            onChange={(e) =>
+                              setFieldValues((prev) => ({
+                                ...prev,
+                                [field.key]: e.target.value,
+                              }))
+                            }
+                            className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-[15px] text-[var(--text-primary)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
+                          >
+                            <option value="">
+                              {field.placeholder || `Select ${field.label.toLowerCase()}`}
+                            </option>
+                            {(field.options || []).map((option) => (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            ))}
+                          </select>
+                        ) : field.type === 'textarea' ? (
+                          <textarea
+                            id={`field-${field.key}`}
+                            rows={3}
+                            required={field.required}
+                            value={value}
+                            onChange={(e) =>
+                              setFieldValues((prev) => ({
+                                ...prev,
+                                [field.key]: e.target.value,
+                              }))
+                            }
+                            placeholder={field.placeholder || ''}
+                            className="mt-1.5 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
+                          />
+                        ) : (
+                          <input
+                            id={`field-${field.key}`}
+                            type={field.type}
+                            required={field.required}
+                            value={value}
+                            onChange={(e) =>
+                              setFieldValues((prev) => ({
+                                ...prev,
+                                [field.key]: e.target.value,
+                              }))
+                            }
+                            placeholder={field.placeholder || ''}
+                            className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
+                          />
+                        )}
 
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor="city"
-                      className="block text-[13px] font-medium text-[var(--text-secondary)]"
-                    >
-                      City <span className="text-[var(--accent)]">*</span>
-                    </label>
-                    <input
-                      id="city"
-                      type="text"
-                      required
-                      value={form.city}
-                      onChange={(e) => setForm({ ...form, city: e.target.value })}
-                      placeholder="Mumbai"
-                      className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
-                    />
-                    {fieldErrors.city && (
-                      <p className="mt-1 text-[12px] text-[var(--negative)]">
-                        {fieldErrors.city}
-                      </p>
-                    )}
-                  </div>
+                        {errorMsg && (
+                          <p className="mt-1 text-[12px] text-[var(--negative)]">
+                            {errorMsg}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </fieldset>
 
               <hr className="border-[var(--border-hairline)]" />
 
-              {/* Section 2: Academic Information */}
-              <fieldset className="space-y-4">
-                <legend className="text-[16px] font-medium text-[var(--text-primary)]">
-                  Academic information
-                </legend>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor="collegeName"
-                      className="block text-[13px] font-medium text-[var(--text-secondary)]"
-                    >
-                      College / Institute Name <span className="text-[var(--accent)]">*</span>
-                    </label>
-                    <input
-                      id="collegeName"
-                      type="text"
-                      required
-                      value={form.collegeName}
-                      onChange={(e) => setForm({ ...form, collegeName: e.target.value })}
-                      placeholder="Indian Institute of Technology Bombay"
-                      className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
-                    />
-                    {fieldErrors.collegeName && (
-                      <p className="mt-1 text-[12px] text-[var(--negative)]">
-                        {fieldErrors.collegeName}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="courseDegree"
-                      className="block text-[13px] font-medium text-[var(--text-secondary)]"
-                    >
-                      Course / Degree <span className="text-[var(--accent)]">*</span>
-                    </label>
-                    <input
-                      id="courseDegree"
-                      type="text"
-                      required
-                      value={form.courseDegree}
-                      onChange={(e) => setForm({ ...form, courseDegree: e.target.value })}
-                      placeholder="B.Tech Computer Science"
-                      className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
-                    />
-                    {fieldErrors.courseDegree && (
-                      <p className="mt-1 text-[12px] text-[var(--negative)]">
-                        {fieldErrors.courseDegree}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="yearOfStudy"
-                      className="block text-[13px] font-medium text-[var(--text-secondary)]"
-                    >
-                      Current Year of Study <span className="text-[var(--accent)]">*</span>
-                    </label>
-                    <select
-                      id="yearOfStudy"
-                      required
-                      value={form.yearOfStudy}
-                      onChange={(e) =>
-                        setForm({ ...form, yearOfStudy: e.target.value as YearOfStudy })
-                      }
-                      className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-[15px] text-[var(--text-primary)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
-                    >
-                      <option value="">Select year</option>
-                      {YEAR_OF_STUDY_OPTIONS.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                    {fieldErrors.yearOfStudy && (
-                      <p className="mt-1 text-[12px] text-[var(--negative)]">
-                        {fieldErrors.yearOfStudy}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </fieldset>
-
-              <hr className="border-[var(--border-hairline)]" />
-
-              {/* Section 3: Additional Information */}
-              <fieldset className="space-y-4">
-                <legend className="text-[16px] font-medium text-[var(--text-primary)]">
-                  Additional information
-                </legend>
-                <div>
-                  <label
-                    htmlFor="linkedinUrl"
-                    className="block text-[13px] font-medium text-[var(--text-secondary)]"
-                  >
-                    LinkedIn Profile URL{' '}
-                    <span className="font-normal text-[var(--text-muted)]">(Optional)</span>
-                  </label>
-                  <input
-                    id="linkedinUrl"
-                    type="url"
-                    value={form.linkedinUrl}
-                    onChange={(e) => setForm({ ...form, linkedinUrl: e.target.value })}
-                    placeholder="https://www.linkedin.com/in/your-profile"
-                    className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
-                  />
-                  {fieldErrors.linkedinUrl && (
-                    <p className="mt-1 text-[12px] text-[var(--negative)]">
-                      {fieldErrors.linkedinUrl}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="approachedBy"
-                    className="block text-[13px] font-medium text-[var(--text-secondary)]"
-                  >
-                    Approached By{' '}
-                    <span className="font-normal text-[var(--text-muted)]">(Optional)</span>
-                  </label>
-                  <input
-                    id="approachedBy"
-                    type="text"
-                    maxLength={120}
-                    value={form.approachedBy}
-                    onChange={(e) => setForm({ ...form, approachedBy: e.target.value })}
-                    placeholder="Name of the person who approached you"
-                    className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
-                  />
-                  {fieldErrors.approachedBy && (
-                    <p className="mt-1 text-[12px] text-[var(--negative)]">
-                      {fieldErrors.approachedBy}
-                    </p>
-                  )}
-                </div>
-              </fieldset>
-
-              <hr className="border-[var(--border-hairline)]" />
-
-              {/* Section 4: Consent */}
+              {/* Consent */}
               <fieldset className="space-y-3">
                 <legend className="text-[16px] font-medium text-[var(--text-primary)]">
                   Consent
@@ -674,10 +522,8 @@ function RegisterFormContent() {
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={form.agreedToTerms}
-                    onChange={(e) =>
-                      setForm({ ...form, agreedToTerms: e.target.checked })
-                    }
+                    checked={agreedToTerms}
+                    onChange={(e) => setAgreedToTerms(e.target.checked)}
                     className="mt-1 h-4 w-4 rounded-[4px] border-[var(--border-strong)] accent-[var(--accent)]"
                   />
                   <span className="text-[14px] leading-[1.5] text-[var(--text-secondary)]">
@@ -701,10 +547,8 @@ function RegisterFormContent() {
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={form.consentedToDataProcessing}
-                    onChange={(e) =>
-                      setForm({ ...form, consentedToDataProcessing: e.target.checked })
-                    }
+                    checked={consentedToDataProcessing}
+                    onChange={(e) => setConsentedToDataProcessing(e.target.checked)}
                     className="mt-1 h-4 w-4 rounded-[4px] border-[var(--border-strong)] accent-[var(--accent)]"
                   />
                   <span className="text-[14px] leading-[1.5] text-[var(--text-secondary)]">
