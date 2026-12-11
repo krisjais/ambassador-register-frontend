@@ -464,14 +464,14 @@ export default function AdminDashboardPage() {
               className="flex h-9 items-center gap-2.5 rounded-[8px] px-3 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
             >
               <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
-              Landing page
+              Registration form
             </Link>
             <Link
-              href="/register"
+              href="/scanner"
               className="flex h-9 items-center gap-2.5 rounded-[8px] px-3 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
             >
               <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
-              Registration form
+              QR scanner
             </Link>
           </div>
         </nav>
@@ -571,15 +571,15 @@ export default function AdminDashboardPage() {
                   className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)]"
                 >
                   <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
-                  Landing page
+                  Registration form
                 </Link>
                 <Link
-                  href="/register"
+                  href="/scanner"
                   onClick={() => setMobileNavOpen(false)}
                   className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)]"
                 >
                   <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
-                  Registration form
+                  QR scanner
                 </Link>
               </div>
               <button
@@ -789,6 +789,7 @@ export default function AdminDashboardPage() {
                             : item.referredByCode
                               ? `ref (${item.referredByCode})`
                               : 'direct'}
+                          {item.approachedBy ? ` · ${item.approachedBy}` : ''}
                         </span>
                         <span className="font-mono tabular-nums">{formatDate(item.createdAt)}</span>
                       </div>
@@ -882,12 +883,19 @@ export default function AdminDashboardPage() {
                               {item.courseDegree} · {item.yearOfStudy}
                             </div>
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3 font-mono text-[12px] text-[var(--text-secondary)]">
-                            {item.source === 'qr'
-                              ? `qr${item.utmCampaign ? ` (${item.utmCampaign})` : ''}`
-                              : item.referredByCode
-                                ? `ref (${item.referredByCode})`
-                                : 'direct'}
+                          <td className="px-4 py-3 text-[12px] text-[var(--text-secondary)]">
+                            <div className="font-mono">
+                              {item.source === 'qr'
+                                ? `qr${item.utmCampaign ? ` (${item.utmCampaign})` : ''}`
+                                : item.referredByCode
+                                  ? `ref (${item.referredByCode})`
+                                  : 'direct'}
+                            </div>
+                            {item.approachedBy && (
+                              <div className="text-[var(--text-muted)]">
+                                By: {item.approachedBy}
+                              </div>
+                            )}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3 font-mono text-[12px] text-[var(--text-muted)] tabular-nums">
                             {formatDate(item.createdAt)}
@@ -943,12 +951,24 @@ export default function AdminDashboardPage() {
           {activeTab === 'qr' && (
             <section className="grid gap-6 lg:grid-cols-12">
               <div className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 sm:p-6 lg:col-span-7">
-                <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
-                  Registration QR generator
-                </h2>
-                <p className="mt-1 text-[14px] text-[var(--text-secondary)]">
-                  Generate print-ready QR codes pointing to the production registration page with campaign attribution parameters.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
+                      Registration QR generator
+                    </h2>
+                    <p className="mt-1 text-[14px] text-[var(--text-secondary)]">
+                      Generate print-ready QR codes pointing to the production registration page with campaign attribution parameters.
+                    </p>
+                  </div>
+                  <Link
+                    href="/scanner"
+                    target="_blank"
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                  >
+                    Open standalone scanner
+                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </Link>
+                </div>
 
                 <div className="mt-6 grid gap-4 sm:grid-cols-2">
                   <div>

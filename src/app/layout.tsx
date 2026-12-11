@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Campus Ambassador Program | Meridian Summit 2026',
+  title: 'Campus Ambassador Registration | Nexcore Institute',
   description:
-    'Official Campus Ambassador registration portal, QR onboarding system, and ambassador review console.',
+    'Campus Ambassador registration portal and administrator dashboard.',
 };
 
 export default function RootLayout({

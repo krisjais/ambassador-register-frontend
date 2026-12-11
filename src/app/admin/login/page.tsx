@@ -51,7 +51,7 @@ export default function AdminLoginPage() {
             className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] sm:text-[14px]"
           >
             <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-            Public portal
+            Registration form
           </Link>
         </div>
       </header>

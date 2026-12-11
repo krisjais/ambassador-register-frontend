@@ -1,5 +1,5 @@
-import { LandingPageClient } from '@/components/LandingPageClient';
+import { RegistrationFormClient } from '@/components/RegistrationFormClient';
 
 export default function HomePage() {
-  return <LandingPageClient />;
+  return <RegistrationFormClient />;
 }
